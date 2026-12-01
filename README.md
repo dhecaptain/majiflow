@@ -72,7 +72,7 @@ use `corepack pnpm`. Do not commit `package-lock.json` (this repo uses pnpm).
 | `pnpm test` | Run the Vitest suite once |
 | `pnpm test:watch` | Run Vitest in watch mode |
 | `pnpm cf:preview` | Build for Cloudflare and run it locally in the Workers runtime |
-| `pnpm cf:deploy` | Build for Cloudflare and deploy the Worker |
+| `pnpm cf:deploy` | Build for Cloudflare (without `.env.local` values) and deploy the Worker |
 | `pnpm cf:typegen` | Regenerate Cloudflare binding types |
 
 Release order (see `RELEASE.md`): typecheck → lint → test → build.
@@ -233,9 +233,20 @@ Wrangler needs Node.js 22.12 or newer (`nvm use 24`).
 4. `NEXT_PUBLIC_SITE_URL` is read at build time: export it in the shell (or
    CI) that runs `pnpm cf:deploy`, and also set it as a Worker variable so the
    cron trigger knows the site origin.
-5. Apply migrations before each release: `pnpm db:migrate`.
-6. Deploy: `pnpm cf:deploy`. Then add your domain under the Worker's
-   *Settings → Domains & Routes* in the Cloudflare dashboard.
+5. Apply migrations to the production database before each release:
+   `DATABASE_URL=<production URL, non-pooler host> pnpm db:migrate`
+   (without `DATABASE_URL` it migrates the database in `.env.local`).
+6. Deploy:
+
+   ```bash
+   NEXT_PUBLIC_SITE_URL=https://your-site pnpm cf:deploy
+   ```
+
+   The OpenNext build bundles `.env` files into the Worker as fallbacks for
+   missing secrets, so `scripts/cloudflare-deploy.mjs` moves `.env.local`
+   (development values) aside during the build, refuses to deploy if any of
+   its keys were bundled, and always puts it back. Then add your domain under
+   the Worker's *Settings → Domains & Routes* in the Cloudflare dashboard.
 
 `wrangler.jsonc` schedules the daily retention sweep (02:00 UTC) and binds
 Cloudflare Images for `next/image`. For faster database connections, create a
