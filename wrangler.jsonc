@@ -14,13 +14,12 @@
       "service": "majiconnect"
     }
   ],
-  // Next.js data cache. Create once with
-  //   pnpm exec wrangler kv namespace create NEXT_INC_CACHE_KV
-  // and paste the printed id here.
+  // Next.js data cache (created with
+  //   pnpm exec wrangler kv namespace create NEXT_INC_CACHE_KV).
   "kv_namespaces": [
     {
       "binding": "NEXT_INC_CACHE_KV",
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+      "id": "f003dac166144606bfca4b8daf81e7ea"
     }
   ],
   // next/image resizing through Cloudflare Images.

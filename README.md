@@ -218,13 +218,9 @@ still runs on Vercel or any Node host (`pnpm build && pnpm start`).
 Wrangler needs Node.js 22.12 or newer (`nvm use 24`).
 
 1. Sign in once: `pnpm exec wrangler login`.
-2. Create the cache namespace once and paste the printed `id` into
-   `kv_namespaces` in `wrangler.jsonc`:
-
-   ```bash
-   pnpm exec wrangler kv namespace create NEXT_INC_CACHE_KV
-   ```
-
+2. The Next.js cache lives in a KV namespace whose id is in `wrangler.jsonc`
+   (created once with `pnpm exec wrangler kv namespace create NEXT_INC_CACHE_KV`;
+   only repeat that for a new Cloudflare account).
 3. Set the secrets on the Worker (each command prompts for the value):
 
    ```bash
