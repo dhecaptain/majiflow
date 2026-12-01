@@ -70,9 +70,52 @@ async function initializeDatabase() {
   return { db: drizzle(pool, { schema }), pool };
 }
 
-let databasePromise: ReturnType<typeof initializeDatabase> | null = null;
+type Database = Awaited<ReturnType<typeof initializeDatabase>>;
 
-export function getDatabase() {
+/** True inside a Cloudflare Worker (production on Cloudflare, or `pnpm preview`). */
+function isCloudflareWorker(): boolean {
+  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+}
+
+/**
+ * Workers cannot reuse a socket opened by another request, so a Worker gets a
+ * fresh connection per request, cached on that request's execution context.
+ * With a `HYPERDRIVE` binding the pooled Hyperdrive endpoint is used through
+ * `pg`; otherwise Neon's WebSocket driver connects to DATABASE_URL directly.
+ * Both support interactive transactions.
+ */
+const workerDatabases = new WeakMap<object, Promise<Database>>();
+
+async function initializeWorkerDatabase(): Promise<Database> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = getCloudflareContext();
+  const hyperdrive = (env as { HYPERDRIVE?: { connectionString: string } }).HYPERDRIVE;
+  if (hyperdrive) {
+    const pool = new Pool({ connectionString: hyperdrive.connectionString, max: 1 });
+    return { db: drizzle(pool, { schema }), pool };
+  }
+  const [{ Pool: NeonPool }, { drizzle: drizzleNeon }] = await Promise.all([
+    import("@neondatabase/serverless"),
+    import("drizzle-orm/neon-serverless"),
+  ]);
+  const pool = new NeonPool({ connectionString: databaseUrl(), max: 1 });
+  // Same query API as node-postgres; cast so callers keep a single type.
+  return { db: drizzleNeon(pool, { schema }) as unknown as Database["db"], pool: pool as unknown as Pool };
+}
+
+let databasePromise: Promise<Database> | null = null;
+
+export async function getDatabase(): Promise<Database> {
+  if (isCloudflareWorker()) {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const { ctx } = getCloudflareContext();
+    let database = workerDatabases.get(ctx);
+    if (!database) {
+      database = initializeWorkerDatabase();
+      workerDatabases.set(ctx, database);
+    }
+    return database;
+  }
   if (!databasePromise) {
     databasePromise = initializeDatabase().catch((error) => {
       databasePromise = null;

@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "majiconnect",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": ".open-next/assets"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "majiconnect"
+    }
+  ],
+  // Next.js data cache. Create once with
+  //   pnpm exec wrangler kv namespace create NEXT_INC_CACHE_KV
+  // and paste the printed id here.
+  "kv_namespaces": [
+    {
+      "binding": "NEXT_INC_CACHE_KV",
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ],
+  // next/image resizing through Cloudflare Images.
+  "images": {
+    "binding": "IMAGES"
+  },
+  // Daily housekeeping (order retention, stale rate limits) at 02:00 UTC.
+  "triggers": {
+    "crons": ["0 2 * * *"]
+  },
+  "observability": {
+    "enabled": true
+  }
+  // Optional, faster database connections: create a Hyperdrive config for the
+  // Neon database and uncomment. Without it the Worker uses DATABASE_URL.
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-id>" }]
+}

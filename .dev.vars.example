@@ -1,0 +1,7 @@
+# Local secrets for `pnpm cf:preview` (the Workers runtime). Copy to .dev.vars.
+# Never commit .dev.vars. Use the Neon development branch, not production.
+DATABASE_URL=
+NEXT_PUBLIC_SITE_URL=http://localhost:8787
+MF_ADMIN_KEY=
+MF_OTP_SECRET=
+CRON_SECRET=

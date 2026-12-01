@@ -6,8 +6,9 @@ import { pruneRateLimits } from "@/lib/server/rate-limit";
 export const dynamic = "force-dynamic";
 
 /**
- * Daily housekeeping (order retention, stale rate-limit counters), run by Vercel Cron (see vercel.json). Vercel sends
- * `Authorization: Bearer $CRON_SECRET`; any other caller is refused.
+ * Daily housekeeping (order retention, stale rate-limit counters), run by a Cloudflare Cron Trigger (worker.ts and
+ * wrangler.jsonc) or Vercel Cron (vercel.json). Both send `Authorization: Bearer $CRON_SECRET`; any other caller is
+ * refused.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET?.trim();

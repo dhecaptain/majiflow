@@ -1,4 +1,4 @@
-import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
+import * as net from "node:net";
 
 /**
  * Node.js-only server setup, loaded from `instrumentation.ts` so the Edge
@@ -9,7 +9,15 @@ export async function registerNode() {
   // default. On high-latency links (e.g. Kenya to EU/US hosts, ~350 ms) every
   // attempt times out and outbound fetches fail with ETIMEDOUT, even though the
   // host is reachable. Nominatim alone resolves to 8 addresses.
-  setDefaultAutoSelectFamilyAttemptTimeout(2500);
+  // Cloudflare Workers (nodejs_compat) have no such setting; their outbound
+  // fetch does not use Node's socket logic, so skip it there.
+  if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === "function") {
+    try {
+      net.setDefaultAutoSelectFamilyAttemptTimeout(2500);
+    } catch {
+      // Not supported on this runtime.
+    }
+  }
 
   if (process.env.NODE_ENV !== "production") return;
   const { productionEnvProblems } = await import("@/lib/server/env-check");

@@ -71,6 +71,9 @@ use `corepack pnpm`. Do not commit `package-lock.json` (this repo uses pnpm).
 | `pnpm lint` | ESLint over `src` |
 | `pnpm test` | Run the Vitest suite once |
 | `pnpm test:watch` | Run Vitest in watch mode |
+| `pnpm cf:preview` | Build for Cloudflare and run it locally in the Workers runtime |
+| `pnpm cf:deploy` | Build for Cloudflare and deploy the Worker |
+| `pnpm cf:typegen` | Regenerate Cloudflare binding types |
 
 Release order (see `RELEASE.md`): typecheck → lint → test → build.
 
@@ -89,7 +92,7 @@ All variables are optional; without them the app runs and logs to stderr.
 | --- | --- |
 | `MF_DATA_DIR` | Development and tests only: keep orders and payments in JSON files in this directory instead of Postgres. Never set it in production. |
 | `MF_DB_POOL_MAX` | Database connections per server instance (default 5). Keep it small on serverless and use Neon's pooled (`-pooler`) host. |
-| `CRON_SECRET` | Authorizes the daily retention sweep at `/api/cron/retention` (Vercel Cron sends it automatically). |
+| `CRON_SECRET` | Authorizes the daily retention sweep at `/api/cron/retention` (the Cloudflare Cron Trigger and Vercel Cron both send it). |
 | `MF_ALERT_WEBHOOK_URL` | Where order, payment, notification, store and geocode failures are POSTed. Without it, failures go to stderr only. |
 | `MF_NOTIFY_WEBHOOK_URL` | Provider that sends order-status messages to customers. |
 | `MF_ADMIN_KEY` | Signs admins in at `/admin` and authorizes admin APIs (refunds, linking an approved owner to a station via `POST /api/admin/applications/[id]/approve`). Without it, admin access is disabled. |
@@ -206,24 +209,48 @@ src/
 
 ## Deploying
 
-The app keeps all state in Postgres, so it runs on Vercel or any Node host:
+The app keeps all state in Postgres. Production runs on **Cloudflare Workers**
+through the [OpenNext adapter](https://opennext.js.org/cloudflare); it also
+still runs on Vercel or any Node host (`pnpm build && pnpm start`).
 
-1. Set `DATABASE_URL` (Neon pooled host), `NEXT_PUBLIC_SITE_URL`,
-   `MF_ADMIN_KEY`, `MF_OTP_SECRET`, `CRON_SECRET` and an SMS provider.
-2. Apply migrations before each release: `pnpm db:migrate`.
-3. Set `MF_ALERT_WEBHOOK_URL` (and `MF_NOTIFY_WEBHOOK_URL` if you have a
-   messaging provider) so failures and status changes are reported.
-4. `vercel.json` schedules the daily retention sweep. On another host, call
-   `GET /api/cron/retention` daily with `Authorization: Bearer $CRON_SECRET`.
-5. Build and run:
+### Cloudflare
 
-```bash
-pnpm install --frozen-lockfile
-pnpm build
-pnpm start
-```
+Wrangler needs Node.js 22.12 or newer (`nvm use 24`).
 
-Rolling back is a redeploy of the previous build; keep the data volume.
+1. Sign in once: `pnpm exec wrangler login`.
+2. Create the cache namespace once and paste the printed `id` into
+   `kv_namespaces` in `wrangler.jsonc`:
+
+   ```bash
+   pnpm exec wrangler kv namespace create NEXT_INC_CACHE_KV
+   ```
+
+3. Set the secrets on the Worker (each command prompts for the value):
+
+   ```bash
+   pnpm exec wrangler secret put DATABASE_URL
+   ```
+
+   Do the same for `MF_ADMIN_KEY`, `MF_OTP_SECRET`, `CRON_SECRET`, the SMS
+   provider, Daraja, OSM OAuth and webhook variables you use. Use Neon's
+   pooled (`-pooler`) host for `DATABASE_URL`.
+4. `NEXT_PUBLIC_SITE_URL` is read at build time: export it in the shell (or
+   CI) that runs `pnpm cf:deploy`, and also set it as a Worker variable so the
+   cron trigger knows the site origin.
+5. Apply migrations before each release: `pnpm db:migrate`.
+6. Deploy: `pnpm cf:deploy`. Then add your domain under the Worker's
+   *Settings → Domains & Routes* in the Cloudflare dashboard.
+
+`wrangler.jsonc` schedules the daily retention sweep (02:00 UTC) and binds
+Cloudflare Images for `next/image`. For faster database connections, create a
+Hyperdrive config for the Neon database
+(`pnpm exec wrangler hyperdrive create majiconnect-db --connection-string="..."`)
+and uncomment the `hyperdrive` block; the app uses it automatically.
+
+To try the production Worker locally, copy `.dev.vars.example` to `.dev.vars`,
+fill it in and run `pnpm cf:preview`.
+
+Rolling back: `pnpm exec wrangler rollback`.
 
 ## PWA
 

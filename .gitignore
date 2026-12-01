@@ -45,3 +45,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .neon
+
+# cloudflare (OpenNext build output, local Wrangler state and secrets)
+/.open-next/
+/.wrangler/
+.dev.vars*
+!.dev.vars.example
