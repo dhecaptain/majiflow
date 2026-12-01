@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion, type Transition } from "framer-motion";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,41 +19,43 @@ export function Dialog({ open, onClose, title, description, children, className 
   const panelRef = useRef<HTMLDivElement>(null);
   const { reduce, transition } = useMotionSafe();
 
-  const onKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "Tab" && panelRef.current) {
-        const focusables = panelRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
+  // Callers usually pass an inline `onClose`, so it changes on every render.
+  // Reading it through an effect event keeps the open/close effect below tied
+  // to `open` alone: if it re-ran on each render, its cleanup would hand focus
+  // back to the trigger after every keystroke in a field inside the dialog.
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === "Escape") onClose();
+    if (e.key === "Tab" && panelRef.current) {
+      const focusables = panelRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
       }
-    },
-    [onClose]
-  );
+    }
+  });
 
   useEffect(() => {
     if (!open) return;
-    document.addEventListener("keydown", onKeyDown);
+    const handleKeyDown = (e: KeyboardEvent) => onKeyDown(e);
+    document.addEventListener("keydown", handleKeyDown);
     document.body.style.overflow = "hidden";
     const prev = document.activeElement as HTMLElement | null;
     const timer = window.setTimeout(() => panelRef.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus(), 60);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "";
       window.clearTimeout(timer);
       prev?.focus();
     };
-  }, [open, onKeyDown]);
+  }, [open]);
 
   const overlayTransition: Transition = reduce ? { duration: 0 } : { duration: 0.2 };
   const panelTransition: Transition = transition ?? { duration: 0.35, ease: [0.16, 1, 0.3, 1] };
@@ -80,7 +82,8 @@ export function Dialog({ open, onClose, title, description, children, className 
             aria-labelledby="dialog-title"
             aria-describedby={description ? "dialog-desc" : undefined}
             className={cn(
-              "relative z-10 w-full max-w-lg rounded-t-2xl border border-border bg-white shadow-layered sm:rounded-2xl",
+              // Tall forms scroll inside the panel; the page behind is locked.
+              "relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl border border-border bg-white shadow-layered sm:max-h-[calc(100dvh-3rem)] sm:rounded-2xl",
               className
             )}
             initial={{ opacity: 0, y: 32, scale: 0.98 }}
@@ -88,8 +91,8 @@ export function Dialog({ open, onClose, title, description, children, className 
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={panelTransition}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-border p-5">
-              <div>
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border p-5">
+              <div className="min-w-0">
                 <h2 id="dialog-title" className="font-display text-lg text-foreground">
                   {title}
                 </h2>
@@ -102,12 +105,14 @@ export function Dialog({ open, onClose, title, description, children, className 
               <button
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="-m-1 shrink-0 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X className="size-5" aria-hidden />
               </button>
             </div>
-            <div className="p-5">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              {children}
+            </div>
           </motion.div>
         </motion.div>
       )}

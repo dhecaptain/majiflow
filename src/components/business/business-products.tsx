@@ -212,7 +212,7 @@ export function BusinessProducts() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-2xl text-foreground sm:text-3xl">Products</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {counts.total === 0
@@ -228,7 +228,7 @@ export function BusinessProducts() {
         )}
       </div>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-border bg-white p-5 shadow-card">
+      <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-white p-4 shadow-card sm:flex-row sm:p-5">
         <Badge variant={availability.state === "open" ? "success" : "muted"}>{availability.hoursLabel}</Badge>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {editable
@@ -252,7 +252,7 @@ export function BusinessProducts() {
               <article
                 key={p.id}
                 className={cn(
-                  "rounded-2xl border border-border bg-white p-5 shadow-card transition-opacity",
+                  "flex min-w-0 flex-col rounded-2xl border border-border bg-white p-4 shadow-card transition-opacity sm:p-5",
                   !isLive && "opacity-60"
                 )}
               >
@@ -262,9 +262,9 @@ export function BusinessProducts() {
                   </span>
                   <Badge variant={isLive ? "softAccent" : "muted"}>{isLive ? "On menu" : "Hidden"}</Badge>
                 </div>
-                <h2 className="mt-3 font-display text-lg text-foreground">{p.name}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{p.description}</p>
-                <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+                <h2 className="mt-3 break-words font-display text-lg text-foreground">{p.name}</h2>
+                <p className="mt-1 flex-1 break-words text-sm text-muted-foreground">{p.description}</p>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3">
                   <span className="font-display text-xl text-foreground">
                     {formatKES(p.price)}
                     {p.oldPrice && (
@@ -366,7 +366,7 @@ export function BusinessProducts() {
             />
             Mark as popular
           </label>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setEditing(null)}>
               Cancel
             </Button>
