@@ -667,7 +667,55 @@
   border-radius: 2px;
 }
 
-/* Muted basemap (location picker): soften OSM's colors so pins stand out. */
-.mf-muted-tiles {
-  filter: grayscale(0.85) brightness(1.06) contrast(0.9);
+/* Streets basemap: lift OSM's pastel palette so parks, water and roads read. */
+.mf-vivid-tiles {
+  filter: saturate(1.35) contrast(1.05);
+}
+
+/* Map / Satellite switch on the station map. */
+.mf-layer-switch {
+  display: flex;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 9999px !important;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+}
+.mf-layer-switch button {
+  min-height: 36px;
+  padding: 0 14px;
+  font: 600 13px/1 var(--font-sans, system-ui), sans-serif;
+  color: var(--muted-foreground);
+  background: transparent;
+  cursor: pointer;
+}
+.mf-layer-switch button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--brand);
+}
+/* On phones the browse map's top-left chips span the width; sit below them. */
+@media (max-width: 639px) {
+  .leaflet-top.leaflet-right .mf-layer-switch {
+    margin-top: calc(env(safe-area-inset-top) + 64px);
+  }
+}
+
+/* Station price-tag pins and popups. */
+.mf-station-popup .leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+.mf-station-popup .leaflet-popup-content {
+  margin: 12px 14px;
+}
+.mf-station-tooltip {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  font: 12px/1.4 system-ui, sans-serif;
+  color: var(--muted-foreground);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+.mf-station-tooltip strong {
+  color: var(--foreground);
 }

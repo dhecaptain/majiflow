@@ -10,8 +10,6 @@ export interface MapPoint {
 
 export const NAIROBI_CENTER: [number, number] = [-1.2921, 36.8219];
 
-export type TileTheme = "streets" | "muted";
-
 let leafletPromise: Promise<LeafletNS> | null = null;
 
 export function loadLeaflet(): Promise<LeafletNS> {
@@ -30,32 +28,81 @@ export function loadLeaflet(): Promise<LeafletNS> {
 const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+const ESRI_IMAGERY = `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`;
+const ESRI_PLACES = `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`;
+const ESRI_ROADS = `${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`;
+const ESRI_ATTRIBUTION =
+  'Imagery &copy; <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics';
+
+export type TileTheme = "streets" | "satellite";
+
 /**
- * A calm basemap so brand-colored pins are the loudest thing on the map: the
- * standard OSM tiles, desaturated by the `mf-muted-tiles` CSS filter. (CARTO's
- * light tiles used to do this but now need an API key.)
+ * Full-colour OSM streets. The `mf-vivid-tiles` filter lifts OSM's pastel
+ * palette a little so parks, water and main roads read at a glance.
  */
-function mutedTiles(L: LeafletNS, map: Leaflet.Map) {
+function streetsLayer(L: LeafletNS) {
   return L.tileLayer(OSM_TILES, {
     maxZoom: 19,
-    className: "mf-muted-tiles",
+    className: "mf-vivid-tiles",
     attribution: OSM_ATTRIBUTION,
-  }).addTo(map);
+  });
 }
 
-function streetsTiles(L: LeafletNS, map: Leaflet.Map) {
-  return L.tileLayer(OSM_TILES, {
-    maxZoom: 19,
-    attribution: OSM_ATTRIBUTION,
-  }).addTo(map);
+/** Aerial imagery with road and place labels on top. */
+function satelliteLayer(L: LeafletNS) {
+  return L.layerGroup([
+    L.tileLayer(ESRI_IMAGERY, { maxZoom: 19, maxNativeZoom: 18, attribution: ESRI_ATTRIBUTION }),
+    L.tileLayer(ESRI_ROADS, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85 }),
+    L.tileLayer(ESRI_PLACES, { maxZoom: 19, maxNativeZoom: 18 }),
+  ]);
 }
 
 export interface BaseMapOptions {
   theme?: TileTheme;
   zoomControl?: boolean;
   scrollWheelZoom?: boolean;
+  /** Show a Map / Satellite switch in the top-right corner. */
+  layerSwitch?: boolean;
+  /** Show a metric scale bar in the bottom-left corner. */
+  scale?: boolean;
   /** Called once the first batch of tiles has painted. */
   onTilesReady?: () => void;
+}
+
+/** Two-button Map / Satellite switch, styled by `.mf-layer-switch` in globals.css. */
+function addLayerSwitch(
+  L: LeafletNS,
+  map: Leaflet.Map,
+  layers: Record<TileTheme, Leaflet.Layer>,
+  initial: TileTheme
+) {
+  let current = initial;
+  const LayerSwitch = L.Control.extend({
+    onAdd() {
+      const box = L.DomUtil.create("div", "mf-layer-switch leaflet-bar");
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", "Map style");
+      const buttons = (["streets", "satellite"] as const).map((theme) => {
+        const button = L.DomUtil.create("button", "", box) as HTMLButtonElement;
+        button.type = "button";
+        button.textContent = theme === "streets" ? "Map" : "Satellite";
+        button.setAttribute("aria-pressed", String(theme === current));
+        L.DomEvent.on(button, "click", (event) => {
+          L.DomEvent.stop(event);
+          if (theme === current) return;
+          map.removeLayer(layers[current]);
+          layers[theme].addTo(map);
+          current = theme;
+          buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === (theme === "streets" ? 0 : 1))));
+        });
+        return button;
+      });
+      L.DomEvent.disableClickPropagation(box);
+      return box;
+    },
+  });
+  new LayerSwitch({ position: "topright" }).addTo(map);
 }
 
 export function createBaseMap(
@@ -69,6 +116,8 @@ export function createBaseMap(
     theme = "streets",
     zoomControl = true,
     scrollWheelZoom = true,
+    layerSwitch = false,
+    scale = false,
     onTilesReady,
   } = options;
   const map = L.map(el, {
@@ -76,9 +125,31 @@ export function createBaseMap(
     zoomControl: false,
     scrollWheelZoom,
   }).setView(center, zoom);
-  const tiles = theme === "muted" ? mutedTiles(L, map) : streetsTiles(L, map);
-  if (onTilesReady) tiles.once("load", onTilesReady);
+
+  const streets = streetsLayer(L);
+  const layers: Record<TileTheme, Leaflet.Layer> = {
+    streets,
+    satellite: theme === "satellite" || layerSwitch ? satelliteLayer(L) : streets,
+  };
+  layers[theme].addTo(map);
+
+  if (onTilesReady) {
+    let fired = false;
+    const ready = () => {
+      if (fired) return;
+      fired = true;
+      onTilesReady();
+    };
+    map.on("layeradd", (e) => {
+      if (e.layer instanceof L.TileLayer) e.layer.once("load", ready);
+    });
+    map.eachLayer((layer) => {
+      if (layer instanceof L.TileLayer) layer.once("load", ready);
+    });
+  }
+  if (layerSwitch) addLayerSwitch(L, map, layers, theme);
   if (zoomControl) L.control.zoom({ position: "bottomright" }).addTo(map);
+  if (scale) L.control.scale({ position: "bottomleft", imperial: false, maxWidth: 110 }).addTo(map);
   return map;
 }
 
@@ -115,6 +186,48 @@ function teardrop(
     html,
     iconSize: [w, h],
     iconAnchor: [w / 2, h],
+  });
+}
+
+export type PinState = "open" | "closed" | "unknown";
+
+const PIN_COLORS: Record<PinState, string> = {
+  open: "var(--brand)",
+  closed: "var(--map-pin-closed)",
+  unknown: "var(--warning)",
+};
+
+/**
+ * Price-tag pin for the browse map: a rounded label ("KES 50") colored by
+ * whether the station is open, with a pointer whose tip sits on the station.
+ * Without a price it falls back to the station's initials.
+ */
+export function stationTagPin(
+  L: LeafletNS,
+  opts: { text: string; state: PinState; selected?: boolean }
+) {
+  const { text, state, selected = false } = opts;
+  const fill = selected ? "var(--ink)" : PIN_COLORS[state];
+  const fontSize = selected ? 13 : 12;
+  const padX = selected ? 11 : 9;
+  const h = selected ? 30 : 26;
+  // Rough width: Leaflet needs an icon size for the anchor; the label is short.
+  const w = Math.round(text.length * fontSize * 0.62 + padX * 2 + (state === "open" ? 10 : 0));
+  const dotHtml =
+    state === "open"
+      ? `<span style="width:6px;height:6px;border-radius:9999px;background:#4ade80;box-shadow:0 0 0 2px rgba(255,255,255,.35);flex:none"></span>`
+      : "";
+  const html = `
+    <span style="position:relative;display:block;width:${w}px;height:${h + 7}px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))">
+      <span style="display:flex;align-items:center;justify-content:center;gap:4px;height:${h}px;padding:0 ${padX}px;border-radius:9999px;border:2px solid #fff;background:${fill};color:#fff;font:700 ${fontSize}px/1 system-ui,sans-serif;white-space:nowrap">${dotHtml}${text}</span>
+      <span style="position:absolute;left:50%;top:${h - 2}px;width:0;height:0;transform:translateX(-50%);border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid ${fill}"></span>
+    </span>`;
+  return L.divIcon({
+    className: "",
+    html,
+    iconSize: [w, h + 7],
+    iconAnchor: [w / 2, h + 7],
+    popupAnchor: [0, -(h + 4)],
   });
 }
 

@@ -2,14 +2,14 @@ import type { NextConfig } from "next";
 
 /**
  * Security headers for every response. The CSP allows inline scripts and
- * styles (the splash gate, JSON-LD and motion styles are inline) and the OSM
- * map tile host; everything else must come from this site.
+ * styles (the splash gate, JSON-LD and motion styles are inline) and the map
+ * tile hosts (OSM streets, Esri satellite imagery); everything else must come from this site.
  */
 const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://tile.openstreetmap.org",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com",
   "font-src 'self' data:",
   "connect-src 'self'",
   "worker-src 'self'",

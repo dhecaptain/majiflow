@@ -108,7 +108,6 @@ export function CenterPinMap({
       LRef.current = L;
       const start: [number, number] = center ? [center.lat, center.lng] : NAIROBI_CENTER;
       const map = createBaseMap(L, containerRef.current, start, zoom, {
-        theme: "muted",
         zoomControl: false,
         scrollWheelZoom: true,
         onTilesReady: () => setReady(true),

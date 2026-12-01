@@ -17,7 +17,7 @@ function distanceLabel(distanceKm: number): string {
 }
 
 /** Cheapest visible price on the menu, used as "Refills from KSh X". */
-function startingPrice(business: Business): { amount: number; refills: boolean } | null {
+export function startingPrice(business: Business): { amount: number; refills: boolean } | null {
   const visible = business.products.filter((p) => !p.hidden);
   const refills = visible.filter((p) => p.category === "refill");
   const pool = refills.length > 0 ? refills : visible;

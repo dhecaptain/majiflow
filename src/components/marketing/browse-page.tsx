@@ -27,7 +27,7 @@ import { useCustomer } from "@/components/order/customer-provider";
 import { useToast } from "@/components/ui/toast";
 import { useMotionSafe } from "@/lib/motion";
 import { ButtonLoader } from "@/components/ui/button-loader";
-import { StationCard, StationCardSkeleton } from "@/components/shared/station-card";
+import { StationCard, StationCardSkeleton, startingPrice } from "@/components/shared/station-card";
 import { useStations } from "@/components/order/stations-provider";
 import { addressLabel } from "@/components/layout/site-header";
 import {
@@ -193,16 +193,28 @@ export function BrowsePage({
     () =>
       displayResults
         .filter(({ business }) => Number.isFinite(business.lat) && Number.isFinite(business.lng))
-        .map(({ business, distanceKm }) => ({
-          id: business.id,
-          slug: business.slug,
-          name: business.name,
-          city: business.city,
-          lat: business.lat,
-          lng: business.lng,
-          deliveryFee: business.deliveryFee,
-          distanceKm,
-        })),
+        .map(({ business, distanceKm, etaMinutes }) => {
+          const price = startingPrice(business);
+          return {
+            id: business.id,
+            slug: business.slug,
+            name: business.name,
+            city: business.estates[0] ?? business.city,
+            lat: business.lat,
+            lng: business.lng,
+            deliveryFee: business.deliveryFee,
+            freeDeliveryAbove: business.freeDeliveryAbove,
+            distanceKm,
+            etaMinutes: etaMinutes ?? business.avgDeliveryMinutes,
+            fromPrice: price?.amount ?? null,
+            fromRefill: price?.refills ?? false,
+            openingHours: business.openingHours,
+            verified: business.verified,
+            rating: business.rating,
+            reviewCount: business.reviewCount,
+            deliveryRadiusKm: business.deliveryRadiusKm,
+          };
+        }),
     [displayResults]
   );
 
