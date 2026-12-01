@@ -28,12 +28,19 @@ export function loadLeaflet(): Promise<LeafletNS> {
 const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
-const ESRI_IMAGERY = `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`;
-const ESRI_PLACES = `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`;
-const ESRI_ROADS = `${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`;
+/**
+ * Satellite imagery from ArcGIS Location Platform. The key is public by design
+ * (restrict it to the site's referrers in the ArcGIS dashboard) and is read at
+ * build time. Without it the map offers streets only, never keyless Esri tiles.
+ */
+const ARCGIS_KEY = process.env.NEXT_PUBLIC_ARCGIS_API_KEY?.trim() ?? "";
+export const SATELLITE_AVAILABLE = ARCGIS_KEY.length > 0;
+const ESRI_IMAGERY =
+  "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const ESRI_LABELS =
+  "https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/labels/static/tile/{z}/{y}/{x}";
 const ESRI_ATTRIBUTION =
-  'Imagery &copy; <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics';
+  'Powered by <a href="https://www.esri.com/">Esri</a> | Esri, Maxar, Earthstar Geographics, and the GIS User Community';
 
 export type TileTheme = "streets" | "satellite";
 
@@ -49,12 +56,21 @@ function streetsLayer(L: LeafletNS) {
   });
 }
 
-/** Aerial imagery with road and place labels on top. */
+/** Aerial imagery with road and place labels on top (needs the ArcGIS key). */
 function satelliteLayer(L: LeafletNS) {
+  const token = encodeURIComponent(ARCGIS_KEY);
   return L.layerGroup([
-    L.tileLayer(ESRI_IMAGERY, { maxZoom: 19, maxNativeZoom: 18, attribution: ESRI_ATTRIBUTION }),
-    L.tileLayer(ESRI_ROADS, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85 }),
-    L.tileLayer(ESRI_PLACES, { maxZoom: 19, maxNativeZoom: 18 }),
+    L.tileLayer(`${ESRI_IMAGERY}?token=${token}`, {
+      maxZoom: 19,
+      maxNativeZoom: 19,
+      attribution: ESRI_ATTRIBUTION,
+    }),
+    // The static labels service serves 512px tiles.
+    L.tileLayer(`${ESRI_LABELS}?token=${token}`, {
+      maxZoom: 19,
+      tileSize: 512,
+      zoomOffset: -1,
+    }),
   ]);
 }
 
@@ -62,7 +78,7 @@ export interface BaseMapOptions {
   theme?: TileTheme;
   zoomControl?: boolean;
   scrollWheelZoom?: boolean;
-  /** Show a Map / Satellite switch in the top-right corner. */
+  /** Show a Map / Satellite switch in the top-right corner (only when an ArcGIS key is set). */
   layerSwitch?: boolean;
   /** Show a metric scale bar in the bottom-left corner. */
   scale?: boolean;
@@ -113,13 +129,15 @@ export function createBaseMap(
   options: BaseMapOptions = {}
 ): Leaflet.Map {
   const {
-    theme = "streets",
+    theme: requestedTheme = "streets",
     zoomControl = true,
     scrollWheelZoom = true,
-    layerSwitch = false,
+    layerSwitch: wantsSwitch = false,
     scale = false,
     onTilesReady,
   } = options;
+  const theme: TileTheme = SATELLITE_AVAILABLE ? requestedTheme : "streets";
+  const layerSwitch = wantsSwitch && SATELLITE_AVAILABLE;
   const map = L.map(el, {
     attributionControl: true,
     zoomControl: false,

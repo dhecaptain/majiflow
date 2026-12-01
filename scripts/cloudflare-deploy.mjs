@@ -8,7 +8,7 @@
  * script moves `.env.local` aside for the build, checks none of its keys were
  * bundled, deploys, and always puts the file back.
  *
- * Usage: NEXT_PUBLIC_SITE_URL=https://example.com pnpm cf:deploy [wrangler args]
+ * Usage: NEXT_PUBLIC_SITE_URL=https://example.com NEXT_PUBLIC_ARCGIS_API_KEY=... pnpm cf:deploy [wrangler args]
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync } from "node:fs";
@@ -51,6 +51,10 @@ if (existsSync(BACKUP)) {
 const site = process.env.NEXT_PUBLIC_SITE_URL?.trim() ?? "";
 if (!/^https:\/\//.test(site) || /localhost|127\.0\.0\.1/.test(site)) {
   fail("Set NEXT_PUBLIC_SITE_URL to the live https:// address; it is baked in at build time.");
+}
+
+if (!process.env.NEXT_PUBLIC_ARCGIS_API_KEY?.trim()) {
+  console.warn("[cf:deploy] NEXT_PUBLIC_ARCGIS_API_KEY is not set; the map will ship without its Satellite view.");
 }
 
 const localKeys = existsSync(LOCAL) ? envKeys(readFileSync(LOCAL, "utf8")) : new Set();
