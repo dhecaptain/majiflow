@@ -660,11 +660,12 @@
   }
 }
 
-/* Keyboard focus ring (WCAG AA) */
+/* Keyboard focus ring (WCAG AA). No border-radius here: this rule is
+   unlayered, so it would beat `rounded-*` and square off pills and cards
+   whenever they take focus. The outline already follows the element's shape. */
 :focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: 2px;
-  border-radius: 2px;
 }
 
 /* Streets basemap: lift OSM's pastel palette so parks, water and roads read. */

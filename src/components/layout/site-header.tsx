@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, MapPin, Search, ShoppingBag } from "lucide-react";
@@ -28,6 +28,20 @@ function ownsPhoneTopBar(pathname: string) {
   );
 }
 
+/** True once the page has scrolled past the top, so the sticky header can lift off the content. */
+function useScrolled(threshold = 4) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > threshold);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [threshold]);
+  return scrolled;
+}
+
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]";
+
 export function addressLabel(address: DeliveryAddress | null): string {
   if (!address) return "";
   return [address.street, address.estate, address.city].filter(Boolean).join(", ") || address.label;
@@ -41,25 +55,32 @@ export function SiteHeader() {
   const { address, fulfilment } = useOrderSession();
   const { loggedIn } = useCustomer();
   const [query, setQuery] = useState("");
+  const scrolled = useScrolled();
 
   const location = addressLabel(address);
   const locationHint = fulfilment === "pickup" ? "Pick up near" : "Deliver to";
-  const showPhoneSearch = pathname === "/";
+  const isHome = pathname === "/";
+  // The home hero has its own address field on desktop, so the header search
+  // would be a second, near-identical box right above it.
+  const showPhoneSearch = isHome;
+  const showDesktopSearch = !isHome;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     router.push(browseHref("All cities", query.trim()));
   };
 
-  const navLink = (href: string, label: string) => {
+  const navLink = (href: string, label: string, className?: string) => {
     const active = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
     return (
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "inline-flex h-11 items-center rounded-full px-4 text-sm font-semibold transition-colors hover:bg-muted",
-          active ? "text-[var(--brand)]" : "text-foreground"
+          "inline-flex h-11 items-center rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted xl:px-4",
+          focusRing,
+          active ? "text-[var(--brand)]" : "text-foreground",
+          className
         )}
       >
         {label}
@@ -70,18 +91,22 @@ export function SiteHeader() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 border-b border-[#eef3fa] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md",
+        "sticky top-0 z-50 border-b bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md transition-[border-color,box-shadow] duration-200",
+        scrolled ? "border-border shadow-[0_6px_20px_-12px_rgb(11_37_69/0.25)]" : "border-transparent",
         ownsPhoneTopBar(pathname) && "hidden lg:block"
       )}
     >
-      <div className="mx-auto flex w-full max-w-[1200px] items-center gap-3 px-4 py-3 sm:px-6 lg:gap-5 lg:py-3.5">
-        <BrandMark compact className="hidden shrink-0 lg:inline-flex" />
+      <div className="mx-auto flex w-full max-w-[1200px] items-center gap-3 px-4 py-3 sm:px-6 lg:h-[72px] lg:gap-4 lg:py-0 xl:gap-6">
+        <BrandMark compact className="hidden shrink-0 lg:mr-2 lg:inline-flex" />
 
         <button
           type="button"
           onClick={openLocation}
           aria-label={location ? `${locationHint} ${location}. Change location` : "Set your delivery location"}
-          className="group flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left lg:max-w-[300px] lg:flex-none lg:rounded-full lg:border lg:border-border lg:bg-surface-2 lg:px-3.5 lg:hover:border-[var(--brand)]/40"
+          className={cn(
+            "group flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left lg:max-w-[240px] lg:flex-none lg:rounded-full lg:border lg:border-border lg:bg-surface-2 lg:px-3.5 lg:hover:border-[var(--brand)]/40 xl:max-w-[300px]",
+            focusRing
+          )}
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[var(--brand)] lg:size-auto lg:bg-transparent">
             <MapPin className="size-5 lg:size-[18px]" aria-hidden />
@@ -95,12 +120,17 @@ export function SiteHeader() {
           </span>
         </button>
 
-        <form role="search" onSubmit={submit} className="hidden min-w-0 flex-1 lg:flex">
-          <SearchField value={query} onChange={setQuery} />
-        </form>
+        {showDesktopSearch ? (
+          <form role="search" onSubmit={submit} className="hidden min-w-0 flex-1 lg:flex">
+            <SearchField value={query} onChange={setQuery} />
+          </form>
+        ) : (
+          <div aria-hidden className="hidden flex-1 lg:block" />
+        )}
 
-        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label="Main" className="hidden items-center gap-0.5 lg:flex">
           {navLink("/browse", "Stations")}
+          {navLink("/how-it-works", "How it works", isHome ? undefined : "hidden xl:inline-flex")}
           {navLink("/account/orders", "Orders")}
           {loggedIn ? navLink("/account", "Account") : navLink("/login", "Sign in")}
         </nav>
