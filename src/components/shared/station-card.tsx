@@ -33,7 +33,7 @@ const AVAILABILITY_PILL = {
 } as const;
 
 /**
- * A station in a list: branded cover with open state and delivery time, then
+ * A station in a list: cover photo with open state and delivery time, then
  * name, rating and the facts a customer compares on (area, fee, price).
  */
 export function StationCard({
@@ -73,7 +73,6 @@ export function StationCard({
     >
       <span className="relative block aspect-[16/9] overflow-hidden rounded-xl bg-surface-3">
         <StationCover
-          name={business.name}
           slug={business.slug}
           muted={availability.state === "closed"}
           className="transition-transform duration-500 group-hover:scale-[1.03]"

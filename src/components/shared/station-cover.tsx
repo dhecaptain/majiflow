@@ -1,82 +1,81 @@
+"use client";
+
+import { useMemo } from "react";
+import Image, { type StaticImageData } from "next/image";
+import kiosk from "@/assets/images/stations/kiosk.webp";
+import vendors from "@/assets/images/stations/vendors.webp";
+import boda from "@/assets/images/stations/boda.webp";
+import bike from "@/assets/images/stations/bike.webp";
+import jugs from "@/assets/images/stations/jugs.webp";
+import bottles from "@/assets/images/stations/bottles.webp";
 import { cn } from "@/lib/utils";
+import { useStations } from "@/components/order/stations-provider";
 
 /**
- * A station's cover, drawn rather than photographed. Stations don't upload a
- * photo yet, and a stock picture would pretend to show a place it doesn't,
- * so each station gets a water-blue tile with its initials. The palette is
- * picked from the station's slug, so a station always looks the same.
+ * A station's cover photo. Stations can't upload their own photo yet, so each
+ * one gets a photo of local water refill and delivery (see IMAGE-SOURCES.md).
+ * Photos go round in the stations' alphabetical order, so neighbours differ
+ * and a station keeps its photo; a station missing from the list (an old
+ * order, say) falls back to a hash of its slug.
  */
-const PALETTES = [
-  "from-[var(--brand-bright)] via-[var(--brand)] to-[var(--brand-deep)]",
-  "from-[var(--aqua)] via-[var(--aqua-deep)] to-[var(--brand-deep)]",
-  "from-[var(--brand)] via-[var(--footer-top)] to-[var(--footer-bottom)]",
-  "from-[var(--aqua-bright)] via-[var(--brand-bright)] to-[var(--brand)]",
-] as const;
+const COVERS: StaticImageData[] = [kiosk, vendors, boda, bike, jugs, bottles];
 
+/** FNV-1a: spreads similar slugs better than a plain multiply-and-add. */
 function hash(text: string): number {
-  let h = 0;
-  for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
   return h;
 }
 
-/** Up to two letters: the first letters of the first two words, ignoring filler words. */
-export function stationInitials(name: string): string {
-  const words = name
-    .split(/[\s-]+/)
-    .filter((w) => /^[A-Za-z0-9]/.test(w) && !/^(the|and|&|of)$/i.test(w));
-  const letters = words.slice(0, 2).map((w) => w[0]!.toUpperCase());
-  return letters.join("") || "M";
+/** The cover for `slug`, given every listed station's slug. */
+export function stationCoverImage(slug: string, allSlugs: readonly string[]): StaticImageData {
+  const index = [...allSlugs].sort().indexOf(slug);
+  return COVERS[(index >= 0 ? index : hash(slug)) % COVERS.length]!;
 }
 
+const SIZES = {
+  card: "(min-width: 1280px) 360px, (min-width: 1024px) 380px, (min-width: 640px) 45vw, 92vw",
+  banner: "(min-width: 1200px) 1152px, 100vw",
+  thumb: "48px",
+} as const;
+
 export function StationCover({
-  name,
   slug,
   className,
   size = "card",
   muted = false,
+  eager = false,
 }: {
-  name: string;
   slug: string;
   className?: string;
   /** "card" for list tiles, "banner" for the station page header, "thumb" for small squares. */
-  size?: "card" | "banner" | "thumb";
-  /** Closed stations: softer and greyer, still readable. */
+  size?: keyof typeof SIZES;
+  /** Closed stations: softer and greyer, still recognisable. */
   muted?: boolean;
+  /** Above the fold (the station page banner): load straight away. */
+  eager?: boolean;
 }) {
-  const palette = PALETTES[hash(slug || name) % PALETTES.length];
+  const stations = useStations();
+  const src = useMemo(() => stationCoverImage(slug, stations.map((s) => s.slug)), [slug, stations]);
   return (
-    <span
-      aria-hidden
+    <Image
+      src={src}
+      alt=""
+      fill
+      placeholder="blur"
+      sizes={SIZES[size]}
+      loading={eager ? "eager" : undefined}
+      fetchPriority={eager ? "high" : undefined}
       className={cn(
-        "absolute inset-0 flex items-center justify-center overflow-hidden bg-gradient-to-br text-white",
-        palette,
-        muted && "saturate-[0.35]",
+        "object-cover",
+        // The banner is a wide strip: keep heads and riders in frame.
+        size === "banner" && "object-[50%_30%]",
+        muted && "saturate-[0.45]",
         className
       )}
-    >
-      {/* Soft light and two wave lines: a water cue without a photo. */}
-      <span className="absolute -right-1/4 -top-1/3 size-[90%] rounded-full bg-white/15 blur-2xl" />
-      {size !== "thumb" && (
-        <svg
-          className="absolute inset-x-0 bottom-0 h-1/2 w-full text-white"
-          viewBox="0 0 400 100"
-          preserveAspectRatio="none"
-          fill="none"
-        >
-          <path d="M0 60 C 60 40, 120 80, 200 58 S 340 36, 400 56 V100 H0Z" fill="currentColor" fillOpacity="0.08" />
-          <path d="M0 78 C 70 62, 140 96, 220 76 S 350 60, 400 74 V100 H0Z" fill="currentColor" fillOpacity="0.1" />
-        </svg>
-      )}
-      <span
-        className={cn(
-          "relative font-display font-bold tracking-tight drop-shadow-sm",
-          size === "thumb" && "text-base",
-          size === "card" && "text-[clamp(2rem,6vw,3rem)]",
-          size === "banner" && "text-5xl lg:text-6xl"
-        )}
-      >
-        {stationInitials(name)}
-      </span>
-    </span>
+    />
   );
 }

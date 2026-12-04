@@ -47,14 +47,14 @@ function OrderDate({ iso }: { iso: string }) {
   );
 }
 
-/** The station's branded cover, or a plain water tile when the station is no longer listed. */
+/** The station's cover photo, or a plain water tile when the station is no longer listed. */
 function StationThumb({ businessId }: { businessId: string }) {
   const businesses = useStations();
   const station = businesses.find((b) => b.id === businessId);
   return (
     <span aria-hidden className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-brand-soft text-[var(--brand)]">
       {station ? (
-        <StationCover name={station.name} slug={station.slug} size="thumb" />
+        <StationCover slug={station.slug} size="thumb" />
       ) : (
         <Droplet className="size-5" />
       )}

@@ -37,10 +37,10 @@ export default async function BusinessProfile({ params }: PageProps) {
     <div className="pb-28">
       <JourneyRecorder step="station" href={`/browse/${business.slug}`} />
 
-      {/* Branded cover: full-bleed on a phone, a rounded banner on a desktop. */}
-      <div className="relative h-[170px] sm:h-[200px] lg:mx-auto lg:mt-6 lg:h-[200px] lg:max-w-[1200px] lg:px-6">
+      {/* Cover: full-bleed on a phone, a rounded banner on a desktop. */}
+      <div className="relative h-[190px] sm:h-[230px] lg:mx-auto lg:mt-6 lg:h-[260px] lg:max-w-[1200px] lg:px-6">
         <div className="relative size-full overflow-hidden bg-surface-3 lg:rounded-2xl">
-          <StationCover name={business.name} slug={business.slug} size="banner" />
+          <StationCover slug={business.slug} size="banner" eager />
         </div>
         <JourneyLink
           step="browse"

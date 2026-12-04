@@ -2,13 +2,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { WATER_CATEGORY_LABELS, type WaterCategoryId } from "@/lib/categories";
+import { CATEGORY_IMAGES } from "@/components/shared/category-images";
 import { homeSection, homeTitle } from "@/components/home/section-styles";
 
-const CATEGORIES: { id: WaterCategoryId; note: string; image: string }[] = [
-  { id: "refills", note: "Top up your own can", image: "/categories/refills.jpg" },
-  { id: "new-bottles", note: "Sealed and ready", image: "/categories/new-bottles.jpg" },
-  { id: "bottled-packs", note: "Small bottles, multipacks", image: "/categories/bottled-packs.jpg" },
-  { id: "dispensers", note: "Buy or rent", image: "/categories/dispensers.jpg" },
+const CATEGORIES: { id: WaterCategoryId; note: string }[] = [
+  { id: "refills", note: "Top up your own can" },
+  { id: "new-bottles", note: "Sealed and ready" },
+  { id: "bottled-packs", note: "Small bottles, multipacks" },
+  { id: "dispensers", note: "Buy or rent" },
 ];
 
 /** "What do you need?": four square tiles on a phone, four wide cards on a desktop. */
@@ -27,7 +28,8 @@ export function BrowseCategories() {
             >
               <span className="relative block aspect-square w-full overflow-hidden rounded-lg bg-surface-3 lg:size-20 lg:w-20 lg:shrink-0 lg:rounded-lg">
                 <Image
-                  src={cat.image}
+                  src={CATEGORY_IMAGES[cat.id]}
+                  placeholder="blur"
                   alt=""
                   fill
                   sizes="(min-width: 1024px) 80px, 25vw"

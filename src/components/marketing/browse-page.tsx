@@ -29,6 +29,7 @@ import { useMotionSafe } from "@/lib/motion";
 import { ButtonLoader } from "@/components/ui/button-loader";
 import { StationCard, StationCardSkeleton, startingPrice } from "@/components/shared/station-card";
 import { useStations } from "@/components/order/stations-provider";
+import { CATEGORY_IMAGES } from "@/components/shared/category-images";
 import { addressLabel } from "@/components/layout/site-header";
 import {
   WATER_CATEGORY_IDS,
@@ -55,13 +56,6 @@ const SORT_LABELS: Record<SortMode, string> = {
   distance: "Nearest",
   fastest: "Fastest delivery",
   rating: "Top rated",
-};
-
-const CATEGORY_IMAGES: Record<WaterCategoryId, string> = {
-  refills: "/categories/refills.jpg",
-  "new-bottles": "/categories/new-bottles.jpg",
-  "bottled-packs": "/categories/bottled-packs.jpg",
-  dispensers: "/categories/dispensers.jpg",
 };
 
 function etaOf(row: DiscoveredStation): number {
