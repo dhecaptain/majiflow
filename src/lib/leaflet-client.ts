@@ -80,6 +80,8 @@ export interface BaseMapOptions {
   scrollWheelZoom?: boolean;
   /** Show a Map / Satellite switch in the top-right corner (only when an ArcGIS key is set). */
   layerSwitch?: boolean;
+  /** Where the switch sits; the location picker keeps the top clear for search. */
+  layerSwitchPosition?: Leaflet.ControlPosition;
   /** Show a metric scale bar in the bottom-left corner. */
   scale?: boolean;
   /** Called once the first batch of tiles has painted. */
@@ -91,7 +93,8 @@ function addLayerSwitch(
   L: LeafletNS,
   map: Leaflet.Map,
   layers: Record<TileTheme, Leaflet.Layer>,
-  initial: TileTheme
+  initial: TileTheme,
+  position: Leaflet.ControlPosition
 ) {
   let current = initial;
   const LayerSwitch = L.Control.extend({
@@ -118,7 +121,7 @@ function addLayerSwitch(
       return box;
     },
   });
-  new LayerSwitch({ position: "topright" }).addTo(map);
+  new LayerSwitch({ position }).addTo(map);
 }
 
 export function createBaseMap(
@@ -133,6 +136,7 @@ export function createBaseMap(
     zoomControl = true,
     scrollWheelZoom = true,
     layerSwitch: wantsSwitch = false,
+    layerSwitchPosition = "topright",
     scale = false,
     onTilesReady,
   } = options;
@@ -165,7 +169,7 @@ export function createBaseMap(
       if (layer instanceof L.TileLayer) layer.once("load", ready);
     });
   }
-  if (layerSwitch) addLayerSwitch(L, map, layers, theme);
+  if (layerSwitch) addLayerSwitch(L, map, layers, theme, layerSwitchPosition);
   if (zoomControl) L.control.zoom({ position: "bottomright" }).addTo(map);
   if (scale) L.control.scale({ position: "bottomleft", imperial: false, maxWidth: 110 }).addTo(map);
   return map;

@@ -566,8 +566,9 @@ export function LocationModal({ open, onClose, onConfirm }: LocationModalProps) 
                   locating={locating}
                   stations={pickerStations}
                   label={pinLabel}
-                  // The phone sheet overlaps the map's bottom edge; lift the locate button clear of it.
-                  className="h-full w-full [&>button]:bottom-10 [&>button]:size-12 lg:[&>button]:bottom-5 lg:[&>button]:right-5"
+                  // The phone sheet overlaps the map's bottom edge; lift the locate button
+                  // clear of it. The Map/Satellite switch sits just under the search bar.
+                  className="h-full w-full [&>button]:bottom-10 [&>button]:size-12 lg:[&>button]:bottom-5 lg:[&>button]:right-5 [&_.leaflet-top.leaflet-left]:mt-[4.25rem] sm:[&_.leaflet-top.leaflet-left]:mt-[4.5rem]"
                 />
 
                 {/* Search floats over the map, ride-hailing style. */}

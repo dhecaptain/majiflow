@@ -110,6 +110,10 @@ export function CenterPinMap({
       const map = createBaseMap(L, containerRef.current, start, zoom, {
         zoomControl: false,
         scrollWheelZoom: true,
+        // Satellite helps customers find their own gate or roof.
+        layerSwitch: true,
+        layerSwitchPosition: "topleft",
+        scale: true,
         onTilesReady: () => setReady(true),
       });
       mapRef.current = map;
