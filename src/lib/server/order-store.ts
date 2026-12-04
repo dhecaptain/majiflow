@@ -419,6 +419,32 @@ export function publicOrder(order: Order): Order {
   return copy;
 }
 
+/** Keep the last three digits: "+254712345678" -> "•••• ••• 678". */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length >= 3 ? `•••• ••• ${digits.slice(-3)}` : "•••• •••";
+}
+
+/**
+ * Order as shown to someone holding only the tracking link (a forwarded link,
+ * or a guest's own): status, items and totals, but the phone masked, the
+ * address reduced to estate and town, and no map pin. The signed-in customer
+ * who placed it and the owning station see the full record.
+ */
+export function linkOnlyOrder(order: Order): Order {
+  const copy = publicOrder(order);
+  copy.customerName = order.customerName.trim().split(/\s+/)[0] ?? "";
+  copy.customerPhone = maskPhone(order.customerPhone);
+  copy.address = {
+    label: order.address.label,
+    estate: order.address.estate,
+    ...(order.address.city ? { city: order.address.city } : {}),
+    phone: maskPhone(order.address.phone),
+  };
+  copy.linkView = true;
+  return copy;
+}
+
 /** Order as shown to the station that owns it and to the platform admin. */
 export function staffOrder(order: Order): Order {
   const copy = { ...order };

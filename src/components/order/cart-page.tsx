@@ -112,9 +112,19 @@ export function CartPage() {
     pickup ? businesses.map((b) => ({ id: b.id, deliveryFee: 0, freeDeliveryAbove: 0 })) : businesses
   );
   const { total } = totals;
+  // Only stations whose free-delivery threshold was actually reached: a station
+  // that charges no fee at all has no "minimum" to reach.
   const freeDeliveryStations = pickup
     ? []
-    : totals.groups.filter((group) => group.subtotal > 0 && group.deliveryFee === 0);
+    : totals.groups.filter((group) => {
+        const station = businesses.find((b) => b.id === group.businessId);
+        return (
+          !!station &&
+          station.deliveryFee > 0 &&
+          station.freeDeliveryAbove > 0 &&
+          group.subtotal >= station.freeDeliveryAbove
+        );
+      });
   const stationNames = new Map(businesses.map((b) => [b.id, b.name]));
   const { stationBlockers, problems } = cart;
   const removeUnavailable = () => {

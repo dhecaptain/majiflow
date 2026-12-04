@@ -56,14 +56,17 @@ export function lineDeposit(depositPerUnit: number, quantity: number): number {
 
 /**
  * Fee for one station's own subtotal. Free once the subtotal reaches the
- * station's threshold; an empty group is never charged.
+ * station's threshold; a threshold of 0 (or less) means delivery is never
+ * free, as the station setup describes it. An empty group is never charged.
  */
 export function deliveryFeeForStation(
   stationSubtotal: number,
   station: Pick<StationFeeInfo, "deliveryFee" | "freeDeliveryAbove">
 ): number {
   if (stationSubtotal <= 0) return 0;
-  return stationSubtotal >= station.freeDeliveryAbove ? 0 : station.deliveryFee;
+  const freeFrom = station.freeDeliveryAbove;
+  if (Number.isFinite(freeFrom) && freeFrom > 0 && stationSubtotal >= freeFrom) return 0;
+  return station.deliveryFee;
 }
 
 export function computeCartTotals(

@@ -1,8 +1,8 @@
 import { reportFailure } from "@/lib/monitoring";
 import { isOrderStatus } from "@/lib/order-status";
 import { assignRider, moveOrder, validateRider } from "@/lib/server/fulfillment";
-import { actorFor, canManageOrder, optionalStaff } from "@/lib/server/order-access";
-import { getOrder, publicOrder, staffOrder, updateOrder } from "@/lib/server/order-store";
+import { actorFor, canManageOrder, orderViewFor } from "@/lib/server/order-access";
+import { getOrder, staffOrder, updateOrder } from "@/lib/server/order-store";
 import { asStaff } from "@/lib/server/staff-http";
 
 export const dynamic = "force-dynamic";
@@ -13,16 +13,14 @@ interface Context {
 
 /**
  * The order id is the customer's unguessable tracking link, so anyone holding
- * it gets the tracking view. The owning station and the admin get the full
- * operational record.
+ * it can follow the order, but a forwarded link must not leak the customer's
+ * phone or exact address: see `orderViewFor`.
  */
 export async function GET(request: Request, ctx: Context) {
   const { id } = await ctx.params;
   const order = await getOrder(id);
   if (!order) return Response.json({ error: "Order not found" }, { status: 404 });
-  const staff = await optionalStaff(request);
-  const view = staff && canManageOrder(staff, order) ? staffOrder(order) : publicOrder(order);
-  return Response.json({ order: view });
+  return Response.json({ order: await orderViewFor(request, order) });
 }
 
 const MAX_ETA = 40;

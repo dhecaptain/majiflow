@@ -373,6 +373,12 @@ export function TrackOrderPage({ id }: { id: string }) {
             <p className="flex items-center gap-2.5 text-sm text-foreground">
               <Phone className="size-[18px] shrink-0 text-muted-foreground" aria-hidden /> {formatPhone(order.customerPhone)}
             </p>
+            {order.linkView && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                This link shows part of the phone number and only the area, so it is safe to share.
+                {loggedIn ? "" : " Sign in to the account that placed the order to see the full details."}
+              </p>
+            )}
             <div aria-hidden className="h-px bg-[#eef3fa]" />
             <ul className="flex flex-col gap-2.5">
               {order.items.map((item) => (

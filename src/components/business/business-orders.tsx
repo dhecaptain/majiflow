@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback";
 import { useBusiness } from "@/components/business/business-provider";
 import { fetchOrdersResult, orderAction } from "@/lib/orders";
-import { isTerminalStatus } from "@/lib/order-status";
+import { awaitingPaymentToAccept, isTerminalStatus } from "@/lib/order-status";
 import { formatKES, formatPhone, formatRelativeTime } from "@/lib/format";
 import type { Order, OrderStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,7 @@ function toRow(o: Order): Row {
     total: o.total,
     status: o.status,
     paid: o.paymentState === "success",
-    acceptable: o.paymentState === "success" || o.payment === "cod",
+    acceptable: !awaitingPaymentToAccept(o),
     time: new Date(o.placedAt).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" }),
     min: formatRelativeTime(o.placedAt),
   };

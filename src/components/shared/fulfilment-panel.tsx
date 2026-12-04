@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { OrderStatusBadge } from "@/components/ui/order-status-badge";
 import { orderAction, type OrderActionInput } from "@/lib/orders";
-import { allowedTransitions, isTerminalStatus } from "@/lib/order-status";
+import { allowedTransitions, awaitingPaymentToAccept, isTerminalStatus } from "@/lib/order-status";
 import { formatKES, formatPhone } from "@/lib/format";
 import type { Order, OrderStatus } from "@/lib/types";
 
@@ -63,8 +63,9 @@ export function FulfilmentPanel({
 
   const moves = allowedTransitions(order.status, actor);
   const primary = moves.find((s) => s in PRIMARY_LABEL);
-  const unpaid = order.paymentState !== "success";
-  const acceptBlocked = primary === "accepted" && unpaid;
+  // Same rule the server enforces: pay-on-delivery orders can be accepted
+  // straight away; only prepaid orders wait for M-Pesa to confirm.
+  const acceptBlocked = primary === "accepted" && awaitingPaymentToAccept(order);
 
   const run = async (input: OrderActionInput) => {
     setBusy(true);

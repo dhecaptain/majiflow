@@ -33,7 +33,7 @@ import { useToast } from "@/components/ui/toast";
 import { useStations } from "@/components/order/stations-provider";
 import { CITIES, ESTATES } from "@/lib/constants";
 import { formatKES } from "@/lib/format";
-import { computeCartTotals } from "@/lib/pricing";
+import { computeCartTotals, deliveryFeeForStation } from "@/lib/pricing";
 import {
   captureLocationBestEffort,
   geolocationErrorMessage,
@@ -507,7 +507,7 @@ function CheckoutForm() {
           const groupFee = pickup
             ? 0
             : (stationTotals?.deliveryFee ??
-              (groupSubtotal >= station.freeDeliveryAbove ? 0 : station.deliveryFee));
+              deliveryFeeForStation(groupSubtotal, station));
           const groupDeposit =
             stationTotals?.deposit ??
             group.reduce((s, r) => s + r.deposit * r.line.quantity, 0);

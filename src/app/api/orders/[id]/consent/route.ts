@@ -1,4 +1,5 @@
-import { publicOrder, updateOrderConsent } from "@/lib/server/order-store";
+import { orderViewFor } from "@/lib/server/order-access";
+import { updateOrderConsent } from "@/lib/server/order-store";
 
 export const dynamic = "force-dynamic";
 
@@ -28,5 +29,5 @@ export async function POST(request: Request, ctx: Context) {
   }
   const order = await updateOrderConsent(id, change);
   if (!order) return Response.json({ error: "Order not found" }, { status: 404 });
-  return Response.json({ order: publicOrder(order) });
+  return Response.json({ order: await orderViewFor(request, order) });
 }

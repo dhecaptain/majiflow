@@ -237,6 +237,11 @@ export interface Order {
   refund?: OrderRefund;
   /** Set once the precise address pin has been dropped under the retention policy. */
   pinRedactedAt?: string;
+  /**
+   * Set on the view served to someone holding only the tracking link: the
+   * phone is masked and the address is reduced to estate and town.
+   */
+  linkView?: true;
 }
 
 export interface Business {

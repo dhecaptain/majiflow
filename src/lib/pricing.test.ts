@@ -30,6 +30,16 @@ describe("deliveryFeeForStation", () => {
   it("never charges for an empty group", () => {
     expect(deliveryFeeForStation(0, BIO)).toBe(0);
   });
+
+  // QA 2026-12-04: a station with a flat fee and no threshold showed "Free".
+  it("always charges the flat fee when there is no free-delivery threshold", () => {
+    const flat = { deliveryFee: 50, freeDeliveryAbove: 0 };
+    for (const subtotal of [50, 100, 400, 1150]) expect(deliveryFeeForStation(subtotal, flat)).toBe(50);
+  });
+
+  it("is free for a station that charges no delivery fee", () => {
+    expect(deliveryFeeForStation(400, { deliveryFee: 0, freeDeliveryAbove: 0 })).toBe(0);
+  });
 });
 
 describe("computeCartTotals", () => {
