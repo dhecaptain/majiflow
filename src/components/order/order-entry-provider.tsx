@@ -2,8 +2,14 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AuthSheet } from "@/components/order/auth-sheet";
-import { LocationModal } from "@/components/order/location-modal";
+import dynamic from "next/dynamic";
+import { useMountOnFirstOpen, usePrefetchWhenIdle } from "@/lib/lazy-overlay";
+
+// Code-split: loaded when first opened (and prefetched when idle), not on page load.
+const loadAuthSheet = () => import("@/components/order/auth-sheet");
+const loadLocationModal = () => import("@/components/order/location-modal");
+const AuthSheet = dynamic(() => loadAuthSheet().then((m) => m.AuthSheet), { ssr: false });
+const LocationModal = dynamic(() => loadLocationModal().then((m) => m.LocationModal), { ssr: false });
 
 /**
  * The one place that owns the two doors into ordering: sign-up and location.
@@ -66,28 +72,36 @@ export function OrderEntryProvider({ children }: { children: ReactNode }) {
     [openAuth, openLocation, startOrder, authOpen, locationOpen, closeAuth, closeLocation]
   );
 
+  const authMounted = useMountOnFirstOpen(authOpen);
+  const locationMounted = useMountOnFirstOpen(locationOpen);
+  usePrefetchWhenIdle([loadLocationModal, loadAuthSheet]);
+
   return (
     <OrderEntryContext.Provider value={value}>
       {children}
-      <AuthSheet
-        key={authCycle}
-        open={authOpen}
-        intent={intent}
-        onClose={closeAuth}
-        onSignedIn={() => {
-          closeAuth();
-          if (intent === "order") startOrder();
-        }}
-      />
-      <LocationModal
-        open={locationOpen}
-        onClose={closeLocation}
-        onConfirm={() => {
-          const after = afterConfirmRef.current;
-          afterConfirmRef.current = null;
-          after?.();
-        }}
-      />
+      {authMounted && (
+        <AuthSheet
+          key={authCycle}
+          open={authOpen}
+          intent={intent}
+          onClose={closeAuth}
+          onSignedIn={() => {
+            closeAuth();
+            if (intent === "order") startOrder();
+          }}
+        />
+      )}
+      {locationMounted && (
+        <LocationModal
+          open={locationOpen}
+          onClose={closeLocation}
+          onConfirm={() => {
+            const after = afterConfirmRef.current;
+            afterConfirmRef.current = null;
+            after?.();
+          }}
+        />
+      )}
     </OrderEntryContext.Provider>
   );
 }
