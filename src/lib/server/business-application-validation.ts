@@ -1,3 +1,5 @@
+import { MIN_NAME_LENGTH } from "@/lib/business-application-rules";
+import { normalizeKenyanPhone } from "@/lib/phone";
 import type { PlanName } from "@/lib/types";
 
 export interface BusinessApplicationInput {
@@ -76,8 +78,13 @@ export function validateBusinessApplication(
   const longitude = values.longitude == null || values.longitude === "" ? null : finiteNumber(values.longitude);
 
   if (!businessName) errors.businessName = "Business name is required";
+  else if (businessName.length < MIN_NAME_LENGTH)
+    errors.businessName = `Business name must be at least ${MIN_NAME_LENGTH} characters`;
   if (!ownerName) errors.ownerName = "Owner name is required";
+  else if (ownerName.length < MIN_NAME_LENGTH)
+    errors.ownerName = `Owner name must be at least ${MIN_NAME_LENGTH} characters`;
   if (!phone) errors.phone = "Phone is required";
+  else if (!normalizeKenyanPhone(phone)) errors.phone = "Phone must be a Kenyan number";
   if (!email) errors.email = "Email is required";
   else if (!emailPattern.test(email)) errors.email = "Email is invalid";
   if (!address) errors.address = "Address is required";

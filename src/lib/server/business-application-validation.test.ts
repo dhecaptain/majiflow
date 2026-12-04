@@ -40,6 +40,24 @@ describe("validateBusinessApplication", () => {
     });
   });
 
+  // QA 2026-12-04: a one-letter name and the phone "12345" were accepted.
+  it("rejects one-letter names and non-Kenyan phone numbers", () => {
+    const result = validateBusinessApplication({ ...validApplication, businessName: "A", ownerName: "B", phone: "12345" });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.errors).toMatchObject({
+      businessName: expect.stringContaining("at least 2"),
+      ownerName: expect.stringContaining("at least 2"),
+      phone: "Phone must be a Kenyan number",
+    });
+  });
+
+  it("accepts local Kenyan phone formats", () => {
+    for (const phone of ["0712345678", "0712 345 678", "254712345678", "0110 123 456"]) {
+      expect(validateBusinessApplication({ ...validApplication, phone }).success).toBe(true);
+    }
+  });
+
   it("rejects missing required fields and invalid values", () => {
     const result = validateBusinessApplication({
       ...validApplication,
