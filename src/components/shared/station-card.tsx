@@ -6,7 +6,7 @@ import type { Business } from "@/lib/types";
 import { listPrice } from "@/lib/cart";
 import { formatKES } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { BlurImage } from "@/components/ui/blur-image";
+import { StationCover } from "@/components/shared/station-cover";
 import { SkeletonBlock } from "@/components/ui/skeleton-card";
 import { useBusinessAvailability } from "@/components/shared/business-availability";
 
@@ -33,7 +33,7 @@ const AVAILABILITY_PILL = {
 } as const;
 
 /**
- * A station in a list: cover photo with open state and delivery time, then
+ * A station in a list: branded cover with open state and delivery time, then
  * name, rating and the facts a customer compares on (area, fee, price).
  */
 export function StationCard({
@@ -42,14 +42,12 @@ export function StationCard({
   etaMinutes,
   onSelect,
   className,
-  priority = false,
 }: {
   business: Business;
   distanceKm?: number;
   etaMinutes?: number;
   onSelect?: () => void;
   className?: string;
-  priority?: boolean;
 }) {
   const availability = useBusinessAvailability(business.openingHours);
   const pill = AVAILABILITY_PILL[availability.state];
@@ -74,16 +72,11 @@ export function StationCard({
       )}
     >
       <span className="relative block aspect-[16/9] overflow-hidden rounded-xl bg-surface-3">
-        <BlurImage
-          src={business.cover}
-          alt=""
-          fill
-          priority={priority}
-          sizes="(min-width: 1024px) 380px, (min-width: 640px) 45vw, 92vw"
-          className={cn(
-            "object-cover transition-transform duration-500 group-hover:scale-[1.03]",
-            availability.state === "closed" && "grayscale-[60%]"
-          )}
+        <StationCover
+          name={business.name}
+          slug={business.slug}
+          muted={availability.state === "closed"}
+          className="transition-transform duration-500 group-hover:scale-[1.03]"
         />
         <span className="absolute left-2.5 top-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-white px-2.5 text-xs font-bold text-foreground shadow-soft">
           <span className={cn("size-[7px] rounded-full", pill.dot)} aria-hidden />

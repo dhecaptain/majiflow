@@ -72,6 +72,19 @@ function offersFreeDelivery(row: DiscoveredStation): boolean {
   return row.business.deliveryFee === 0 || row.business.freeDeliveryAbove > 0;
 }
 
+/** True from the `xl` breakpoint, where the map sits beside the list. */
+function useWideLayout(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1280px)");
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
 const chip =
   "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]";
 const chipOn = "border-foreground bg-foreground text-white";
@@ -110,6 +123,8 @@ export function BrowsePage({
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const wide = useWideLayout();
   const [view, setView] = useState<"list" | "map">("list");
   const [sort, setSort] = useState<SortMode>("recommended");
   const [openOnly, setOpenOnly] = useState(false);
@@ -153,9 +168,12 @@ export function BrowsePage({
     rememberJourneyStep("browse", href);
   }, [city, query, category]);
 
+  // From xl the map is always beside the list, so the full-screen layer never shows there.
+  const fullMap = view === "map" && !wide;
+
   // The map is a full-screen layer - keep the page behind it from scrolling.
   useEffect(() => {
-    if (view !== "map") return;
+    if (!fullMap) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
@@ -166,7 +184,7 @@ export function BrowsePage({
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [view]);
+  }, [fullMap]);
 
   const discovery = useMemo(
     () => discoverStations({ stations, city, query, location, byDistance: locationMode === "current" }),
@@ -350,7 +368,7 @@ export function BrowsePage({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by name or estate, e.g. Kasarani"
+          placeholder="Search by name or estate"
           className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
         />
         {query && (
@@ -365,8 +383,9 @@ export function BrowsePage({
         )}
       </label>
 
-      {/* Water type */}
-      <nav aria-label="Water type" className="-mx-4 mt-4 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+      {/* Water type and quick filters: two scrolling rows on a phone, one wrapping row from lg. */}
+      <div className="lg:mt-4 lg:flex lg:flex-wrap lg:items-center lg:gap-2">
+      <nav aria-label="Water type" className="-mx-4 mt-4 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 lg:mt-0 lg:gap-2 lg:pb-0 [&::-webkit-scrollbar]:hidden">
         {WATER_CATEGORY_IDS.map((id) => {
           const active = category === id;
           return (
@@ -376,11 +395,11 @@ export function BrowsePage({
               onClick={() => setCategory((current) => (current === id ? null : id))}
               aria-pressed={active}
               className={cn(
-                "flex h-12 shrink-0 items-center gap-2.5 rounded-lg border pl-1.5 pr-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]",
+                "flex h-12 shrink-0 items-center gap-2.5 rounded-lg border pl-1.5 pr-4 text-sm font-semibold lg:h-9 lg:gap-2 lg:rounded-full lg:pl-1 lg:pr-3.5 lg:text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]",
                 active ? "border-[var(--brand)] bg-brand-soft text-brand-deep" : "border-border bg-white text-foreground hover:border-[var(--brand)]/40"
               )}
             >
-              <span className="relative size-9 overflow-hidden rounded-md bg-surface-3">
+              <span className="relative size-9 overflow-hidden rounded-md bg-surface-3 lg:size-7 lg:rounded-full">
                 <Image src={CATEGORY_IMAGES[id]} alt="" fill sizes="36px" className="object-cover" />
               </span>
               {WATER_CATEGORY_LABELS[id]}
@@ -389,8 +408,10 @@ export function BrowsePage({
         })}
       </nav>
 
+      <span aria-hidden className="hidden h-6 w-px bg-border xl:block" />
+
       {/* Quick filters */}
-      <div role="group" aria-label="Filters" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+      <div role="group" aria-label="Filters" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 lg:mt-0 lg:pb-0 [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={locationMode === "current" && !sendWater ? stopUsingCurrentLocation : useCurrentLocation}
@@ -433,6 +454,7 @@ export function BrowsePage({
           {city === "All cities" ? "City" : city}
           <ChevronDown className={cn("size-3.5 transition-transform", showCities && "rotate-180")} aria-hidden />
         </button>
+      </div>
       </div>
 
       {showCities && (
@@ -487,30 +509,71 @@ export function BrowsePage({
           ))}
         </div>
       ) : hasResults ? (
-        <>
-          <ul className={cn("mt-4 grid gap-7 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6", locating && "opacity-70")}>
-            {displayResults.map((row, index) => (
-              <li key={row.business.id}>
+        <div className="xl:mt-4 xl:grid xl:grid-cols-[minmax(0,1fr)_420px] xl:items-start xl:gap-8">
+          <ul
+            className={cn("mt-4 grid gap-7 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6 xl:mt-0 xl:grid-cols-2", locating && "opacity-70")}
+            onMouseLeave={() => setHoverId(null)}
+          >
+            {displayResults.map((row) => (
+              <li
+                key={row.business.id}
+                onMouseEnter={wide ? () => setHoverId(row.business.id) : undefined}
+                onFocusCapture={wide ? () => setHoverId(row.business.id) : undefined}
+              >
                 <StationCard
                   business={row.business}
                   distanceKm={row.distanceKm}
                   etaMinutes={row.etaMinutes}
-                  priority={index < 2}
                   onSelect={() => session.setStationId(row.business.id)}
                 />
               </li>
             ))}
           </ul>
 
-          {/* The map is a full-screen layer, opened from a floating pill. */}
+          {/* xl and up: the map stays beside the list and follows the hovered card. */}
+          {wide && (
+            <aside
+              aria-label="Stations on the map"
+              className="sticky top-[88px] h-[calc(100dvh-112px)] min-h-[420px] overflow-hidden rounded-2xl border border-border shadow-card"
+            >
+              <StationMap
+                stations={mapStations}
+                selectedId={hoverId ?? selectedId}
+                onSelect={setSelectedId}
+                userLocation={mapUserLocation}
+                frameless
+                className="h-full w-full"
+              />
+              {selectedStation && (
+                <div className="absolute inset-x-3 bottom-3 z-[600] rounded-xl bg-white p-3 shadow-layered">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(null)}
+                    aria-label="Close station card"
+                    className="absolute right-4 top-4 z-10 flex size-9 items-center justify-center rounded-full bg-white text-foreground shadow-soft"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                  <StationCard
+                    business={selectedStation.business}
+                    distanceKm={selectedStation.distanceKm}
+                    etaMinutes={selectedStation.etaMinutes}
+                    onSelect={() => session.setStationId(selectedStation.business.id)}
+                  />
+                </div>
+              )}
+            </aside>
+          )}
+
+          {/* Below xl the map is a full-screen layer, opened from a floating pill. */}
           <button
             type="button"
             onClick={() => setView("map")}
-            className="fixed bottom-[calc(var(--tabbar-h)+1rem)] left-1/2 z-40 inline-flex h-11 -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-bold text-white shadow-float transition-transform hover:scale-[1.03] active:scale-[0.98] lg:bottom-8"
+            className="fixed bottom-[calc(var(--tabbar-h)+1rem)] left-1/2 z-40 inline-flex h-11 -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-bold text-white shadow-float transition-transform hover:scale-[1.03] active:scale-[0.98] lg:bottom-8 xl:hidden"
           >
             <MapIcon className="size-4" aria-hidden /> Map
           </button>
-        </>
+        </div>
       ) : discovery.results.length > 0 ? (
         <EmptyState
           className="mt-8"
@@ -565,7 +628,7 @@ export function BrowsePage({
       )}
 
       {/* Full-screen map, in sync with the list. */}
-      {view === "map" && (
+      {fullMap && (
         <div className="fixed inset-0 z-[70] bg-white" role="dialog" aria-modal="true" aria-label="Stations on the map">
           <StationMap
             stations={mapStations}

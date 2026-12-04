@@ -6,7 +6,6 @@ import { ChevronRight, Droplet, PackageOpen, RotateCcw } from "lucide-react";
 import { ORDER_STATUS_META, paymentMeta } from "@/components/ui/order-status-badge";
 import { EmptyState, LoadingState } from "@/components/ui/feedback";
 import { buttonVariants } from "@/components/ui/button";
-import { BlurImage } from "@/components/ui/blur-image";
 import { useStations } from "@/components/order/stations-provider";
 import {
   ACCOUNT_PAGE,
@@ -22,6 +21,7 @@ import { accountApi } from "@/lib/account-client";
 import { ACTIVE_STATUSES, type OrderFilter } from "@/lib/account";
 import { formatKES } from "@/lib/format";
 import type { Order } from "@/lib/types";
+import { StationCover } from "@/components/shared/station-cover";
 import { cn } from "@/lib/utils";
 
 const FILTERS: { value: OrderFilter; label: string }[] = [
@@ -47,14 +47,14 @@ function OrderDate({ iso }: { iso: string }) {
   );
 }
 
-/** Station cover from the catalogue, or a plain water tile when the station is no longer listed. */
+/** The station's branded cover, or a plain water tile when the station is no longer listed. */
 function StationThumb({ businessId }: { businessId: string }) {
   const businesses = useStations();
   const station = businesses.find((b) => b.id === businessId);
   return (
     <span aria-hidden className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-brand-soft text-[var(--brand)]">
       {station ? (
-        <BlurImage src={station.cover} alt="" fill sizes="48px" className="object-cover" />
+        <StationCover name={station.name} slug={station.slug} size="thumb" />
       ) : (
         <Droplet className="size-5" />
       )}

@@ -88,13 +88,12 @@ export function NearbyStations() {
         </div>
       ) : (
         <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <li key={row.business.id}>
               <StationCard
                 business={row.business}
                 distanceKm={row.distanceKm}
                 etaMinutes={row.etaMinutes}
-                priority={index === 0}
               />
             </li>
           ))}

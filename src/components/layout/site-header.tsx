@@ -64,7 +64,8 @@ export function SiteHeader() {
   // The home hero has its own address field on desktop, so the header search
   // would be a second, near-identical box right above it.
   const showPhoneSearch = isHome;
-  const showDesktopSearch = !isHome;
+  // The stations page has its own live search under the title.
+  const showDesktopSearch = !isHome && pathname !== "/browse";
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

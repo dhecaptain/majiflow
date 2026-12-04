@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Clock, MapPin, ShieldCheck, Smartphone, Star, Truck } from "lucide-react";
 import { BusinessAvailability } from "@/components/shared/business-availability";
@@ -7,6 +6,7 @@ import { JourneyLink, JourneyRecorder } from "@/components/order/journey";
 import { StationMenu } from "@/components/order/station-menu";
 import { FulfilmentToggle, StationCartBar, StationOpenPill } from "@/components/order/station-status";
 import { getStationBySlug } from "@/lib/server/catalog";
+import { StationCover } from "@/components/shared/station-cover";
 import { formatKES } from "@/lib/format";
 
 interface PageProps {
@@ -37,10 +37,10 @@ export default async function BusinessProfile({ params }: PageProps) {
     <div className="pb-28">
       <JourneyRecorder step="station" href={`/browse/${business.slug}`} />
 
-      {/* Cover: full-bleed on a phone, a rounded banner on a desktop. */}
-      <div className="relative h-[210px] sm:h-[260px] lg:mx-auto lg:mt-6 lg:h-[300px] lg:max-w-[1200px] lg:px-6">
+      {/* Branded cover: full-bleed on a phone, a rounded banner on a desktop. */}
+      <div className="relative h-[170px] sm:h-[200px] lg:mx-auto lg:mt-6 lg:h-[200px] lg:max-w-[1200px] lg:px-6">
         <div className="relative size-full overflow-hidden bg-surface-3 lg:rounded-2xl">
-          <Image src={business.cover} alt="" fill priority sizes="(min-width: 1200px) 1152px, 100vw" className="object-cover" />
+          <StationCover name={business.name} slug={business.slug} size="banner" />
         </div>
         <JourneyLink
           step="browse"
