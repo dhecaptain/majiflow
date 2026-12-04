@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
+import { cn } from "@/lib/utils";
 import { WATER_CATEGORY_LABELS, type WaterCategoryId } from "@/lib/categories";
+import { homeSection, homeTitle } from "@/components/home/section-styles";
 
 const CATEGORIES: { id: WaterCategoryId; note: string; image: string }[] = [
   { id: "refills", note: "Top up your own can", image: "/categories/refills.jpg" },
@@ -12,23 +14,23 @@ const CATEGORIES: { id: WaterCategoryId; note: string; image: string }[] = [
 /** "What do you need?": four square tiles on a phone, four wide cards on a desktop. */
 export function BrowseCategories() {
   return (
-    <section aria-labelledby="need-title" className="mx-auto w-full max-w-[1200px] px-4 pt-7 sm:px-6 lg:pt-14">
-      <h2 id="need-title" className="text-lg font-extrabold tracking-tight text-foreground lg:text-2xl">
+    <section aria-labelledby="need-title" className={cn(homeSection, "lg:pt-16")}>
+      <h2 id="need-title" className={homeTitle}>
         What do you need?
       </h2>
-      <ul className="mt-3 grid grid-cols-4 gap-2.5 lg:mt-4 lg:gap-4">
+      <ul className="mt-3 grid grid-cols-4 gap-2.5 lg:mt-5 lg:gap-4">
         {CATEGORIES.map((cat) => (
           <li key={cat.id}>
             <Link
               href={`/browse?category=${cat.id}`}
-              className="group flex flex-col items-center gap-2 rounded-lg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] lg:flex-row lg:gap-3.5 lg:border lg:border-border lg:p-3 lg:transition-colors lg:hover:border-[var(--brand)]/40 lg:hover:bg-surface-2"
+              className="group flex flex-col items-center gap-2 rounded-lg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] lg:flex-row lg:gap-4 lg:rounded-xl lg:border lg:border-border lg:bg-white lg:p-3 lg:shadow-soft lg:transition-[border-color,box-shadow] lg:hover:border-[var(--brand)]/40 lg:hover:shadow-card"
             >
-              <span className="relative block aspect-square w-full overflow-hidden rounded-lg bg-surface-3 lg:size-[72px] lg:w-[72px] lg:shrink-0 lg:rounded-md">
+              <span className="relative block aspect-square w-full overflow-hidden rounded-lg bg-surface-3 lg:size-20 lg:w-20 lg:shrink-0 lg:rounded-lg">
                 <Image
                   src={cat.image}
                   alt=""
                   fill
-                  sizes="(min-width: 1024px) 72px, 25vw"
+                  sizes="(min-width: 1024px) 80px, 25vw"
                   className="object-cover transition-transform duration-300 group-hover:scale-105"
                 />
               </span>

@@ -13,17 +13,10 @@ import { useMotionSafe } from "@/lib/motion";
 import { useCart } from "@/components/order/cart-provider";
 import { useCartUi } from "@/components/order/cart-ui-provider";
 
-/**
- * Persistent bottom cart bar shown everywhere a drawer can open. Hidden while
- * the drawer itself is open so the two never stack.
- */
-export function FloatingCartBar() {
+/** Item count and order total for the cart, as the cart bar and header show them. */
+export function useCartSummary() {
   const businesses = useStations();
   const { items, hydrated } = useCart();
-  const { open, openCart } = useCartUi();
-  const { reduce, transition } = useMotionSafe();
-  const pathname = usePathname();
-
   const cart = resolveCart(items, businesses);
   const count = cart.lines.reduce((n, r) => n + r.line.quantity, 0);
   const totals = computeCartTotals(
@@ -37,6 +30,18 @@ export function FloatingCartBar() {
       })),
     businesses
   );
+  return { hydrated, count: hydrated ? count : 0, total: totals.total };
+}
+
+/**
+ * Persistent bottom cart bar shown everywhere a drawer can open. Hidden while
+ * the drawer itself is open so the two never stack.
+ */
+export function FloatingCartBar() {
+  const { hydrated, count, total } = useCartSummary();
+  const { open, openCart } = useCartUi();
+  const { reduce, transition } = useMotionSafe();
+  const pathname = usePathname();
 
   // Station pages, cart, checkout and tracking own their own summary bars;
   // sign-in and sign-up stay focused on the form.
@@ -61,7 +66,10 @@ export function FloatingCartBar() {
     <AnimatePresence>
       {visible && (
         <motion.div
-          className="fixed inset-x-0 bottom-[max(calc(var(--tabbar-h)+0.75rem),calc(0.75rem+env(safe-area-inset-bottom)))] z-40 px-4 lg:bottom-6"
+          // Phones and tablets only: from lg the header's Cart button carries the
+          // count, and a bar here would sit over the footer and page content.
+          // The wrapper spans the width, so only the button takes clicks.
+          className="pointer-events-none fixed inset-x-0 bottom-[max(calc(var(--tabbar-h)+0.75rem),calc(0.75rem+env(safe-area-inset-bottom)))] z-40 px-4 lg:hidden"
           initial={reduce ? { opacity: 1 } : { opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           exit={reduce ? { opacity: 0 } : { opacity: 0, y: 24 }}
@@ -76,8 +84,8 @@ export function FloatingCartBar() {
             whileHover={reduce ? undefined : { scale: 1.01 }}
             whileTap={reduce ? undefined : { scale: 0.99 }}
             transition={reduce ? { duration: 0 } : { duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            aria-label={`View cart: ${count} ${count === 1 ? "item" : "items"}, ${formatKES(totals.total)}`}
-            className="mx-auto flex h-14 w-full max-w-xl items-center gap-3 rounded-lg bg-[var(--brand)] px-4 text-left text-white shadow-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
+            aria-label={`View cart: ${count} ${count === 1 ? "item" : "items"}, ${formatKES(total)}`}
+            className="pointer-events-auto mx-auto flex h-14 w-full max-w-xl items-center gap-3 rounded-lg bg-[var(--brand)] px-4 text-left text-white shadow-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
           >
             <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-white/20 px-1.5 text-sm font-extrabold">
               {count}
@@ -86,7 +94,7 @@ export function FloatingCartBar() {
               <ShoppingBag className="size-5 shrink-0" aria-hidden />
               View cart
             </span>
-            <span className="text-base font-extrabold">{formatKES(totals.total)}</span>
+            <span className="text-base font-extrabold">{formatKES(total)}</span>
           </motion.button>
         </motion.div>
       )}

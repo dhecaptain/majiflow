@@ -3,13 +3,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, MapPin, Search, ShoppingBag } from "lucide-react";
+import { ChevronDown, MapPin, Search, ShoppingCart } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/layout/brand-mark";
 import { useOrderEntry } from "@/components/order/order-entry-provider";
 import { useOrderSession } from "@/components/order/order-session-provider";
 import { useCustomer } from "@/components/order/customer-provider";
-import { useCart } from "@/components/order/cart-provider";
+import { useCartSummary } from "@/components/order/cart-entry";
+import { formatKES } from "@/lib/format";
 import { useCartUi } from "@/components/order/cart-ui-provider";
 import { browseHref } from "@/lib/journey";
 import type { DeliveryAddress } from "@/lib/types";
@@ -163,26 +164,33 @@ function SearchField({ value, onChange }: { value: string; onChange: (value: str
   );
 }
 
-/** Cart button with a live item count: opens the cart drawer, or goes to the cart page from checkout. */
+/**
+ * The cart, as shoppers expect it: a cart icon with the item count on its
+ * corner, plus the running total from `lg`. Opens the cart drawer, or goes to
+ * the cart page from cart and checkout.
+ */
 function HeaderCartButton() {
-  const { items, hydrated } = useCart();
+  const { count, total } = useCartSummary();
   const { openCart } = useCartUi();
   const pathname = usePathname();
-  const count = hydrated ? items.reduce((n, item) => n + item.quantity, 0) : 0;
-  const label = count > 0 ? `Cart, ${count} ${count === 1 ? "item" : "items"}` : "Cart";
-  const className =
-    "relative flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-white text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] lg:w-auto lg:gap-2 lg:rounded-full lg:border-transparent lg:bg-[var(--brand)] lg:px-4 lg:text-sm lg:font-bold lg:text-white lg:hover:bg-[var(--cta-hover)]";
-  const badge =
-    count > 0 ? (
-      <span className="absolute -right-1.5 -top-1.5 flex min-w-5 items-center justify-center rounded-full border-2 border-white bg-[var(--coral-cta)] px-1 text-[11px] font-bold leading-4 text-white lg:static lg:border-0 lg:bg-white/20 lg:leading-5">
-        {count > 99 ? "99+" : count}
-      </span>
-    ) : null;
+  const label =
+    count > 0 ? `Cart, ${count} ${count === 1 ? "item" : "items"}, ${formatKES(total)}` : "Cart";
+  const className = cn(
+    "relative flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-white text-foreground transition-colors hover:border-[var(--brand)]/40 hover:bg-surface-2",
+    "lg:w-auto lg:min-w-11 lg:gap-2.5 lg:rounded-full lg:pl-3.5 lg:pr-4 lg:text-sm lg:font-semibold",
+    focusRing
+  );
   const content = (
     <>
-      <ShoppingBag className="size-5 lg:size-[18px]" aria-hidden />
-      <span className="hidden lg:inline">Cart</span>
-      {badge}
+      <span className="relative flex">
+        <ShoppingCart className="size-[22px]" strokeWidth={2} aria-hidden />
+        {count > 0 && (
+          <span className="absolute -right-2 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[var(--coral-cta)] px-1 text-[10px] font-bold leading-none text-white tabular-nums">
+            {count > 99 ? "99+" : count}
+          </span>
+        )}
+      </span>
+      <span className="hidden tabular-nums lg:inline">{count > 0 ? formatKES(total) : "Cart"}</span>
     </>
   );
 
