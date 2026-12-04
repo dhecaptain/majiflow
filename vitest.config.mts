@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"],
     // The order store writes to a temp data dir in tests (see orders-file.ts).
     pool: "threads",
     // The *.postgres.test.ts files share one throwaway database and empty its

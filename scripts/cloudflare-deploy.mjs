@@ -8,10 +8,16 @@
  * script moves `.env.local` aside for the build, checks none of its keys were
  * bundled, deploys, and always puts the file back.
  *
- * Usage: NEXT_PUBLIC_SITE_URL=https://example.com NEXT_PUBLIC_ARCGIS_API_KEY=... pnpm cf:deploy [wrangler args]
+ * Build-time values (NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_ARCGIS_API_KEY) come
+ * from the shell or from the gitignored `.env.production`, which `next build`
+ * reads itself. They cannot be Worker secrets: they are baked into the site.
+ *
+ * Usage: pnpm cf:deploy [wrangler args]
+ *   (or NEXT_PUBLIC_SITE_URL=https://example.com pnpm cf:deploy)
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync } from "node:fs";
+import { BUILD_ENV_FILE, buildValue } from "./build-env.mjs";
 
 const LOCAL = ".env.local";
 const BACKUP = ".env.local.cf-deploy-backup";
@@ -48,13 +54,19 @@ if (existsSync(BACKUP)) {
   console.log(`[cf:deploy] Restored ${LOCAL} from an interrupted run.`);
 }
 
-const site = process.env.NEXT_PUBLIC_SITE_URL?.trim() ?? "";
+const site = buildValue("NEXT_PUBLIC_SITE_URL");
 if (!/^https:\/\//.test(site) || /localhost|127\.0\.0\.1/.test(site)) {
-  fail("Set NEXT_PUBLIC_SITE_URL to the live https:// address; it is baked in at build time.");
+  fail(
+    `Set NEXT_PUBLIC_SITE_URL to the live https:// address, in the shell or in ${BUILD_ENV_FILE}; it is baked in at build time.`
+  );
 }
 
-if (!process.env.NEXT_PUBLIC_ARCGIS_API_KEY?.trim()) {
-  console.warn("[cf:deploy] NEXT_PUBLIC_ARCGIS_API_KEY is not set; the map will ship without its Satellite view.");
+if (buildValue("NEXT_PUBLIC_ARCGIS_API_KEY")) {
+  console.log("[cf:deploy] ArcGIS key found; the map will include its Satellite view.");
+} else {
+  console.warn(
+    `[cf:deploy] NEXT_PUBLIC_ARCGIS_API_KEY is not set (shell or ${BUILD_ENV_FILE}); the map will ship without its Satellite view.`
+  );
 }
 
 const localKeys = existsSync(LOCAL) ? envKeys(readFileSync(LOCAL, "utf8")) : new Set();
