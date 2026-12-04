@@ -87,6 +87,8 @@ export function Field({ label, hint, error, required, children, className }: Fie
         children as ReactElement<Record<string, unknown>>,
         Object.assign(
           { id },
+          // The asterisk is visual only; this tells screen readers too.
+          required ? { "aria-required": true } : {},
           error ? { "aria-invalid": true } : {}
         ) as Record<string, unknown>
       )

@@ -119,7 +119,8 @@ export function SendWaterCard() {
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[15px] font-bold lg:text-lg">Send water to someone</span>
-          <span className="text-[13px] text-muted-foreground lg:text-[15px]">
+          {/* The usual muted grey is 4.4:1 on this coral tint; this clears WCAG AA. */}
+          <span className="text-[13px] text-foreground/75 lg:text-[15px]">
             Order for family or friends, delivered to their address.
           </span>
         </span>

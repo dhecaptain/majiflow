@@ -39,7 +39,9 @@ export function PageHero({ label, title, description, children, aside, tone = "l
           aside && "lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:items-center lg:gap-12"
         )}
       >
-        <div className="flex flex-col gap-3">
+        {/* min-w-0: a grid item otherwise grows to its widest child, so a
+            sideways-scrolling chip row (e.g. on /faqs) widened the page. */}
+        <div className="flex min-w-0 flex-col gap-3">
           {label && (
             <p className={cn("text-[13px] font-bold uppercase tracking-[0.12em]", dark ? "text-[var(--footer-sky)]" : "text-[var(--brand)]")}>
               {label}

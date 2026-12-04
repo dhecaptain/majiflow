@@ -42,6 +42,10 @@ const nextConfig: NextConfig = {
   },
   compress: true,
   poweredByHeader: false,
+  async redirects() {
+    // Sellers sign in on the shared page; it sends station owners to /business.
+    return [{ source: "/business/login", destination: "/login", permanent: false }];
+  },
   async headers() {
     // Development tooling (HMR, React refresh) needs eval and websockets, so
     // the CSP is only enforced on production builds.

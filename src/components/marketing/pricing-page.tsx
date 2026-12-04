@@ -54,7 +54,13 @@ export function PricingPage() {
 
       <PageSection tinted>
         <SectionHeading label="Compare plans" title="What is included, and what is next" />
-        <div className="mt-6 overflow-x-auto rounded-xl border border-border bg-white">
+        {/* Focusable so keyboard users can scroll the hidden plan columns on a phone. */}
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Plan comparison table, scrolls sideways"
+          className="mt-6 overflow-x-auto rounded-xl border border-border bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
+        >
           <table className="w-full min-w-[560px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border">
@@ -134,7 +140,7 @@ function BillingToggle({ annual, onChange }: { annual: boolean; onChange: (v: bo
           )}
         >
           {option.label}
-          {option.id && <span className="ml-1.5 text-[11px] font-medium opacity-80">save 17%</span>}
+          {option.id && <span className="ml-1.5 text-[11px] font-semibold">save 17%</span>}
         </button>
       ))}
     </div>
