@@ -96,24 +96,31 @@ export function StationCard({
       </span>
 
       <span className="flex flex-col gap-1 px-0.5">
-        <span className="flex items-center justify-between gap-3">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-base font-bold">{business.name}</span>
-            {business.verified && (
-              <ShieldCheck className="size-4 shrink-0 text-aqua-deep" aria-label="Verified station" />
-            )}
-          </span>
+        {/* The name gets the full width (and up to two lines) so it is never
+            cut short in a narrow grid column; the rating leads the facts line. */}
+        <span className="line-clamp-2 text-base font-bold leading-snug">
+          {business.name}
+          {business.verified && (
+            <ShieldCheck
+              className="ml-1 inline-block size-4 align-[-2px] text-aqua-deep"
+              aria-label="Verified station"
+            />
+          )}
+        </span>
+        <span className="line-clamp-2 text-[13px] text-muted-foreground">
           {hasRating ? (
-            <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold">
+            <span className="mr-1.5 inline-flex items-center gap-1 align-[-1px] font-bold text-foreground">
               <Star className="size-3.5 fill-sun text-sun" aria-hidden />
               {business.rating.toFixed(1)}
               <span className="font-medium text-muted-foreground">({business.reviewCount})</span>
             </span>
           ) : (
-            <span className="shrink-0 rounded-full bg-aqua-soft px-2 py-0.5 text-[11px] font-bold text-[#00707d]">New</span>
+            <span className="mr-1.5 inline-flex rounded-full bg-aqua-soft px-2 py-px align-[1px] text-[11px] font-bold text-[#00707d]">
+              New
+            </span>
           )}
+          {meta.join(" · ")}
         </span>
-        <span className="line-clamp-2 text-[13px] text-muted-foreground">{meta.join(" · ")}</span>
         {business.freeDeliveryAbove > 0 && business.deliveryFee > 0 && (
           <span className="text-[13px] font-semibold text-success">
             Free delivery over {formatKES(business.freeDeliveryAbove)}
