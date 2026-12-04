@@ -88,7 +88,9 @@ try {
   if (status !== 0) fail("Build failed; nothing was deployed.");
 
   const bundled = existsSync(BUNDLED_ENV) ? readFileSync(BUNDLED_ENV, "utf8") : "";
-  const leaked = [...localKeys].filter((key) => bundled.includes(`"${key}"`));
+  // A key also set for the build (shell or .env.production) is meant to be
+  // there, e.g. the ArcGIS key kept in both files.
+  const leaked = [...localKeys].filter((key) => !buildValue(key) && bundled.includes(`"${key}"`));
   if (leaked.length > 0) fail(`Development values were bundled (${leaked.join(", ")}); nothing was deployed.`);
 
   status = run(["opennextjs-cloudflare", "deploy", ...process.argv.slice(2)]);
