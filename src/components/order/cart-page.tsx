@@ -150,8 +150,12 @@ export function CartPage() {
 
   const payNote =
     cart.orderable.length > 0 && cart.orderable.every((r) => r.business?.acceptsMpesa)
-      ? "Pay when it arrives, or with M-Pesa now. You choose at checkout."
-      : "Pay when it arrives: cash or M-Pesa to the rider.";
+      ? pickup
+        ? "Pay when you collect, or with M-Pesa now. You choose at checkout."
+        : "Pay when it arrives, or with M-Pesa now. You choose at checkout."
+      : pickup
+        ? "Pay when you collect: cash or M-Pesa at the station."
+        : "Pay when it arrives: cash or M-Pesa to the rider.";
 
   const cta = (where: "bar" | "side") =>
     cart.canCheckout ? (
