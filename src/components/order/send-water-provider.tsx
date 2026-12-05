@@ -11,7 +11,12 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { DeliveryAddress } from "@/lib/types";
-import { SendWaterModal } from "@/components/order/send-water-modal";
+import dynamic from "next/dynamic";
+import { useMountOnFirstOpen, usePrefetchWhenIdle } from "@/lib/lazy-overlay";
+
+// Code-split: loaded when first opened (and prefetched when idle), not on page load.
+const loadSendWaterModal = () => import("@/components/order/send-water-modal");
+const SendWaterModal = dynamic(() => loadSendWaterModal().then((m) => m.SendWaterModal), { ssr: false });
 
 /**
  * "Send water" = an order whose destination is someone else's door.
@@ -109,15 +114,15 @@ export function SendWaterProvider({ children }: { children: ReactNode }) {
     [sendWater, hydrated, openSendWater, closeSendWater, clearSendWater]
   );
 
+  const modalMounted = useMountOnFirstOpen(modalOpen);
+  usePrefetchWhenIdle([loadSendWaterModal]);
+
   return (
     <SendWaterContext.Provider value={value}>
       {children}
-      <SendWaterModal
-        open={modalOpen}
-        initial={sendWater}
-        onClose={closeSendWater}
-        onConfirm={confirmSendWater}
-      />
+      {modalMounted && (
+        <SendWaterModal open={modalOpen} initial={sendWater} onClose={closeSendWater} onConfirm={confirmSendWater} />
+      )}
     </SendWaterContext.Provider>
   );
 }

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { CartProvider } from "@/components/order/cart-provider";
 import { CartUiProvider } from "@/components/order/cart-ui-provider";
-import { CartDrawer } from "@/components/order/cart-drawer";
+import { LazyCartDrawer } from "@/components/order/lazy-cart-drawer";
 import { FloatingCartBar, SwitchStationDialog } from "@/components/order/cart-entry";
 import { CustomerProvider } from "@/components/order/customer-provider";
 import { SendWaterProvider } from "@/components/order/send-water-provider";
@@ -34,7 +34,7 @@ export function Providers({ children, stations }: { children: ReactNode; station
                         <OfflineBanner />
                         {children}
                         <FloatingCartBar />
-                        <CartDrawer />
+                        <LazyCartDrawer />
                         <SwitchStationDialog />
                         <RefillPrompt />
                       </OrderEntryProvider>
