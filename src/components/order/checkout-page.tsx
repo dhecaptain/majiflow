@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  CreditCard,
   MapPin,
   Navigation,
   RefreshCcw,
@@ -33,6 +32,7 @@ import { useToast } from "@/components/ui/toast";
 import { useStations } from "@/components/order/stations-provider";
 import { CITIES, ESTATES } from "@/lib/constants";
 import { formatKES } from "@/lib/format";
+import { isKenyanMobile } from "@/lib/phone";
 import { computeCartTotals, deliveryFeeForStation, feeStations } from "@/lib/pricing";
 import {
   captureLocationBestEffort,
@@ -179,6 +179,8 @@ function CheckoutForm() {
   const formRef = useRef<HTMLFormElement>(null);
   const submittingRef = useRef(false);
   const attemptKeyRef = useRef<string | null>(null);
+  /** The provider's own reason for the last failed payment, read once the poll ends. */
+  const failureReasonRef = useRef<string | null>(null);
   const lastSigRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const paymentIdRef = useRef<string | null>(null);
@@ -265,12 +267,9 @@ function CheckoutForm() {
     } else if (!/^[\p{L}\p{M}'’.\- ]+$/u.test(n) || n.length > 80) {
       errs.name = "Name can only contain letters (up to 80 chars).";
     }
-    const p = phone.trim();
-    let digits = p.replace(/[\s()\-.]/g, "");
-    if (digits.startsWith("+254")) digits = "0" + digits.slice(4);
-    else if (digits.startsWith("254")) digits = "0" + digits.slice(3);
-    if (!/^0\d{9}$/.test(digits)) {
-      errs.phone = "Use a Kenyan number, e.g. 07XX XXX XXX or +254 7XX….";
+    // A mobile number: the rider calls it and M-Pesa prompts it (a landline can't take either).
+    if (!isKenyanMobile(phone)) {
+      errs.phone = "Use a Kenyan mobile number, e.g. 07XX XXX XXX or +254 7XX….";
     }
     if (!city) errs.city = "Choose your town.";
     // A collected order is collected at the station, so it needs no address.
@@ -374,7 +373,7 @@ function CheckoutForm() {
         const data = (await res.json()) as { payment?: { status?: string; failureReason?: string | null } };
         const status = data.payment?.status ?? "pending";
         if (status !== "pending") {
-          if (data.payment?.failureReason) setStatusMessage(data.payment.failureReason);
+          if (data.payment?.failureReason) failureReasonRef.current = data.payment.failureReason;
           return status;
         }
         setPayState("awaiting-provider");
@@ -453,13 +452,15 @@ function CheckoutForm() {
     submittingRef.current = true;
     setSubmitting(true);
     setStatusMessage(null);
+    failureReasonRef.current = null;
     try {
       let coords: CapturedLocation | null = location;
       let addrEstate = estate;
       let addrStreet = street;
       let addrCity = city;
       let addrBuilding = building;
-      if (!coords && shareLocation) {
+      // Pickup orders are collected at the station: no need to locate the customer.
+      if (!coords && shareLocation && !pickup) {
         try {
           coords = await captureLocationBestEffort();
           const near = nearestPlace(coords.lat, coords.lng);
@@ -490,6 +491,12 @@ function CheckoutForm() {
         }
         if (existing.length !== orderIdsRef.current.length) {
           throw new Error("An order went missing - please start checkout again.");
+        }
+        if (existing.some((o) => o.payment !== method || o.paymentState !== "pending")) {
+          // Paid differently or already settled: never reuse, never mark it placed.
+          orderIdsRef.current = null;
+          attemptKeyRef.current = null;
+          throw new Error("Your earlier attempt can't be reused. Tap the button again to place a fresh order.");
         }
         created = existing;
       } else {
@@ -560,8 +567,8 @@ function CheckoutForm() {
                 },
             placedAt: new Date().toISOString(),
             // The station's own delivery estimate, not a made-up number.
-            eta: pickup ? "Ready to collect" : `≈ ${station.avgDeliveryMinutes} min`,
-            consent: { location: shareLocation, smsUpdates, updatedAt: new Date().toISOString() },
+            eta: pickup ? undefined : `≈ ${station.avgDeliveryMinutes} min`,
+            consent: { location: shareLocation && !pickup, smsUpdates, updatedAt: new Date().toISOString() },
           };
           created.push(await createOrder(order));
         }
@@ -571,7 +578,7 @@ function CheckoutForm() {
       /** The orders are in: save what the customer asked us to, then take them to tracking. */
       const completeCheckout = async (created: Order[], first: Order, title: string, message: string) => {
 
-          if (shareLocation && coords) {
+          if (shareLocation && coords && !pickup) {
             await Promise.all(
               created.map((o) =>
                 postLocation(o.id, {
@@ -590,7 +597,8 @@ function CheckoutForm() {
               name,
               phone,
               email: email.trim() || undefined,
-              address: {
+              // A pickup order has no delivery address to remember.
+              address: pickup ? undefined : {
                 label: "Home",
                 estate: addrEstate,
                 street: addrStreet.trim() || undefined,
@@ -673,16 +681,19 @@ function CheckoutForm() {
           "Still waiting on the provider - your orders are saved as pending. Check the order page; it updates the moment payment lands."
         );
       } else {
+        // The provider said no. These orders can't be paid again, so a retry
+        // (with M-Pesa or pay on delivery) places fresh ones.
+        orderIdsRef.current = null;
+        attemptKeyRef.current = null;
         setPayState("failed");
-        if (!statusMessage) {
-          setStatusMessage(
-            outcome === "cancelled"
-              ? "Payment was cancelled - no money left your account."
+        setStatusMessage(
+          failureReasonRef.current ??
+            (outcome === "cancelled"
+              ? "Payment was cancelled on your phone."
               : outcome === "timeout"
-                ? "Confirmation took too long - no money left your account."
-                : "Payment failed - no money left your account."
-          );
-        }
+                ? "The M-Pesa prompt timed out before it was approved."
+                : "M-Pesa didn't accept the payment.")
+        );
       }
     } catch (err) {
       const fields = err instanceof OrderValidationError ? mapServerFields(err.fields) : {};
@@ -711,13 +722,16 @@ function CheckoutForm() {
         <Container className="py-16 lg:py-24">
           <div className="mx-auto max-w-md rounded-xl border border-border bg-white p-6 text-center">
             <SuccessCheck className="mx-auto" />
-            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">Order confirmed</h1>
+            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">
+              {lastOrder.paymentState === "success" ? "Payment confirmed" : "Order placed"}
+            </h1>
             <p className="mt-3 leading-relaxed text-muted-foreground">
               <strong className="text-foreground">{lastOrder.orderNumber}</strong> ·{" "}
               {lastOrder.businessName} · <strong className="text-foreground">{formatKES(lastOrder.total)}</strong>
             </p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Thanks for ordering. We&apos;ll text you as it moves along, and you can follow it live from here.
+              Thanks for ordering. {lastOrder.consent?.smsUpdates ? "We'll text you as it moves along, and you" : "You"} can
+              follow it from the order page.
             </p>
             <div className="mt-6 flex flex-col gap-2.5">
               <Link href={`/order/${lastOrder.id}`} className={PRIMARY_LINK}>
@@ -860,7 +874,7 @@ function CheckoutForm() {
                         {station.city} · {station.tagline}
                       </p>
                       <p className="mt-2 text-xs text-muted-foreground">
-                        We&apos;ll text you the moment your water is filled and ready to collect.
+                        The station starts on your order once it accepts it. Collect it during opening hours.
                       </p>
                     </div>
                   )}
@@ -1154,6 +1168,8 @@ function CheckoutForm() {
                   </span>
                 </label>
 
+                {/* A collected order has no rider to share a location with. */}
+                {!pickup && (
                 <label className={CHECK_ROW}>
                   <input
                     type="checkbox"
@@ -1172,6 +1188,7 @@ function CheckoutForm() {
                     </span>
                   </span>
                 </label>
+                )}
 
                 <label className={CHECK_ROW}>
                   <input
@@ -1249,16 +1266,15 @@ function CheckoutForm() {
                     <AlertCircle className="size-4" aria-hidden /> Order didn&apos;t go through
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    {statusMessage ?? "Your account has not been charged."} Review the highlighted fields (if any) or
-                    retry the payment - retrying never duplicates your order.
+                    {statusMessage ?? "Nothing was charged."} Fix any highlighted fields, then try again.
                   </p>
                   <button
                     type="button"
                     className={cn(PRIMARY_BUTTON, "mt-3 justify-center")}
-                    onClick={startPayment}
+                    onClick={(event) => submitDelivery(event)}
                     disabled={submitting || stationBlockers.length > 0}
                   >
-                    Retry M-Pesa payment
+                    {method === "mpesa" ? "Try M-Pesa again" : "Try placing the order again"}
                   </button>
                 </div>
               )}
@@ -1284,10 +1300,10 @@ function CheckoutForm() {
       <AnimatePresence>
         {(payState === "working" || payState === "awaiting-provider") && (
           <PaymentOverlay
+            pushSent={payState === "awaiting-provider"}
             phone={phone}
             amount={total}
             method={method}
-            busy={submitting}
             testMode={testMode}
             statusMessage={statusMessage}
             onSimulateApprove={simulateProviderApproval}
@@ -1390,10 +1406,10 @@ function PaymentOption({
  * mark an order paid - only a verified provider callback can.
  */
 function PaymentOverlay({
+  pushSent = false,
   phone,
   amount,
   method,
-  busy,
   testMode,
   statusMessage,
   onSimulateApprove,
@@ -1401,10 +1417,11 @@ function PaymentOverlay({
   reduce,
   transition,
 }: {
+  /** True once the server has sent the M-Pesa prompt; before that the order is still being placed. */
+  pushSent?: boolean;
   phone: string;
   amount: number;
   method: PaymentMethod;
-  busy?: boolean;
   testMode?: boolean;
   statusMessage?: string | null;
   onSimulateApprove: () => void;
@@ -1420,12 +1437,14 @@ function PaymentOverlay({
   const [secondsLeft, setSecondsLeft] = useState(120);
   const [rechecking, setRechecking] = useState(false);
 
+  // The two-minute window starts when the prompt is sent, not while the order is being placed.
   useEffect(() => {
+    if (!pushSent) return;
     const id = window.setInterval(() => {
       setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [pushSent]);
 
   const recheck = async () => {
     setRechecking(true);
@@ -1440,6 +1459,10 @@ function PaymentOverlay({
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const ss = String(secondsLeft % 60).padStart(2, "0");
 
+  const waitingOnPhone = isMpesa && pushSent;
+  const title = !isMpesa ? "Placing your order" : pushSent ? "Confirm payment on your phone" : "Starting M-Pesa payment";
+  const eyebrow = isMpesa ? "M-Pesa" : "Pay on delivery";
+
   return (
     <motion.div
       className="fixed inset-0 z-[80] flex items-center justify-center p-4"
@@ -1452,7 +1475,7 @@ function PaymentOverlay({
       <motion.div
         role="dialog"
         aria-modal="true"
-        aria-label={isMpesa ? "M-Pesa payment" : "Card payment"}
+        aria-label={title}
         aria-live="polite"
         className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-layered"
         initial={r ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 24, scale: 0.97 }}
@@ -1461,95 +1484,87 @@ function PaymentOverlay({
         transition={panelTransition}
       >
         <div className="bg-foreground px-6 py-5 text-white">
-          <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-white/80">
-            {isMpesa ? <Smartphone className="size-4" aria-hidden /> : <CreditCard className="size-4" aria-hidden />}{" "}
-            {isMpesa ? "M-Pesa · STK push" : "Card · verifying"}
+          <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white/80">
+            {isMpesa ? <Smartphone className="size-4" aria-hidden /> : <Banknote className="size-4" aria-hidden />}
+            {eyebrow}
           </p>
-          <p className="mt-2 font-display text-xl">
-            {isMpesa ? "Confirm payment on your phone" : "Confirming your card payment"}
-          </p>
+          <p className="mt-2 font-display text-xl">{title}</p>
         </div>
 
         <div className="flex flex-col items-center px-6 py-8 text-center">
-          <div className="flex flex-col items-center gap-3">
-            {isMpesa ? (
-              <MpesaWait
-                detail={`An STK push for ${formatKES(amount)} was sent to ${phone}.`}
-              />
-            ) : (
-              <>
-                <ButtonLoader className="size-10 text-[var(--brand)]" />
-                <p className="text-sm text-muted-foreground">
-                  Verifying <strong className="text-foreground">{formatKES(amount)}</strong> with the
-                  card provider…
-                </p>
-              </>
-            )}
-            <p className="text-sm text-muted-foreground">
-              {statusMessage ?? "Waiting for provider confirmation…"}
-            </p>
-            <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-              {busy ? "Placing your order…" : "Do not close this window"}
-            </p>
-
-            <div className="mt-5 w-full rounded-2xl border border-border bg-surface-2/60 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Time remaining
-                </span>
-                <span className="font-mono text-sm tabular-nums text-foreground" aria-live="off">
-                  {mm}:{ss}
-                </span>
-              </div>
-              <div
-                className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border"
-                role="progressbar"
-                aria-label="Time remaining to confirm payment"
-                aria-valuemin={0}
-                aria-valuemax={120}
-                aria-valuenow={secondsLeft}
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--brand)] transition-[width] duration-1000 ease-linear"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                {secondsLeft > 0
-                  ? "Check your phone for the M-Pesa prompt. Nothing is charged until you approve it."
-                  : "We haven't heard back yet. Re-check the payment status - you won't be charged twice."}
+          {!waitingOnPhone ? (
+            // Placing the order (and, for M-Pesa, asking the provider to send the prompt).
+            <div className="flex flex-col items-center gap-3">
+              <ButtonLoader className="size-10 text-[var(--brand)]" />
+              <p className="text-sm text-muted-foreground">
+                {isMpesa
+                  ? `Placing your order, then sending an M-Pesa prompt for ${formatKES(amount)} to ${phone}.`
+                  : "Sending your order to the station. Nothing is charged now."}
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-3 w-full"
-                onClick={recheck}
-                disabled={rechecking}
-              >
-                {rechecking ? (
-                  <ButtonLoader className="size-4" />
-                ) : (
-                  <RefreshCcw className="size-4" aria-hidden />
-                )}
-                {rechecking ? "Checking…" : "Check payment status"}
-              </Button>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                Do not close this window
+              </p>
             </div>
-            {testMode && (
-              <div className="mt-2 w-full rounded-xl border border-dashed border-warning/60 bg-warning/5 p-4">
-                <p className="font-mono text-[11px] uppercase tracking-widest text-warning">
-                  Development mode - no real charge
+          ) : (
+            <div className="flex w-full flex-col items-center gap-3">
+              <MpesaWait detail={`An M-Pesa prompt for ${formatKES(amount)} was sent to ${phone}.`} />
+              <p className="text-sm text-muted-foreground">{statusMessage ?? "Waiting for M-Pesa to confirm…"}</p>
+
+              <div className="mt-5 w-full rounded-2xl border border-border bg-surface-2/60 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Time remaining
+                  </span>
+                  <span className="font-mono text-sm tabular-nums text-foreground" aria-live="off">
+                    {mm}:{ss}
+                  </span>
+                </div>
+                <div
+                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border"
+                  role="progressbar"
+                  aria-label="Time remaining to confirm payment"
+                  aria-valuemin={0}
+                  aria-valuemax={120}
+                  aria-valuenow={secondsLeft}
+                >
+                  <div
+                    className="h-full rounded-full bg-[var(--brand)] transition-[width] duration-1000 ease-linear"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                  {secondsLeft > 0
+                    ? "Enter your M-Pesa PIN on your phone. Nothing is charged until you approve it."
+                    : "We haven't heard back yet. Check the payment status - you won't be charged twice."}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Live credentials are not configured. This button fires the server&apos;s test
-                  callback; production builds never show it.
-                </p>
-                <Button size="lg" variant="secondary" className="mt-3 w-full" onClick={onSimulateApprove}>
-                  <CheckCircle2 className="size-4" aria-hidden /> Simulate provider approval
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  className="mt-3 w-full"
+                  onClick={recheck}
+                  disabled={rechecking}
+                >
+                  {rechecking ? <ButtonLoader className="size-4" /> : <RefreshCcw className="size-4" aria-hidden />}
+                  {rechecking ? "Checking…" : "Check payment status"}
                 </Button>
               </div>
-            )}
-          </div>
+              {testMode && (
+                <div className="mt-2 w-full rounded-xl border border-dashed border-warning/60 bg-warning/5 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-warning">
+                    Development mode - no real charge
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Live credentials are not configured. This button fires the server&apos;s test callback; production
+                    builds never show it.
+                  </p>
+                  <Button size="lg" variant="secondary" className="mt-3 w-full" onClick={onSimulateApprove}>
+                    <CheckCircle2 className="size-4" aria-hidden /> Simulate provider approval
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </motion.div>
     </motion.div>

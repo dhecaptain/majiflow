@@ -46,6 +46,14 @@ const SendWaterContext = createContext<SendWaterValue | null>(null);
 
 const STORAGE_KEY = "mf:sendWater";
 
+/**
+ * Sending water to someone else is switched off until orders carry the
+ * recipient: today the order would go out with the sender's name, phone and
+ * address. While it is off nothing can start the flow, any recipient left in
+ * the session is dropped, and the home card says "Coming soon".
+ */
+export const SEND_WATER_ENABLED = false;
+
 function parseStored(raw: string | null): SendWaterState | null {
   if (!raw) return null;
   try {
@@ -74,7 +82,8 @@ export function SendWaterProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate session state after mount
-      setSendWater(parseStored(window.sessionStorage.getItem(STORAGE_KEY)));
+      if (SEND_WATER_ENABLED) setSendWater(parseStored(window.sessionStorage.getItem(STORAGE_KEY)));
+      else window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       /* noop */
     }
@@ -91,7 +100,9 @@ export function SendWaterProvider({ children }: { children: ReactNode }) {
     }
   }, [sendWater, hydrated]);
 
-  const openSendWater = useCallback(() => setModalOpen(true), []);
+  const openSendWater = useCallback(() => {
+    if (SEND_WATER_ENABLED) setModalOpen(true);
+  }, []);
   const closeSendWater = useCallback(() => setModalOpen(false), []);
   const clearSendWater = useCallback(() => setSendWater(null), []);
 
@@ -113,7 +124,7 @@ export function SendWaterProvider({ children }: { children: ReactNode }) {
     <SendWaterContext.Provider value={value}>
       {children}
       <SendWaterModal
-        open={modalOpen}
+        open={SEND_WATER_ENABLED && modalOpen}
         initial={sendWater}
         onClose={closeSendWater}
         onConfirm={confirmSendWater}

@@ -7,7 +7,7 @@ import { ChevronRight, Gift, MapPin } from "lucide-react";
 import { useStations } from "@/components/order/stations-provider";
 import { useOrderSession } from "@/components/order/order-session-provider";
 import { useOrderEntry } from "@/components/order/order-entry-provider";
-import { useSendWater } from "@/components/order/send-water-provider";
+import { SEND_WATER_ENABLED, useSendWater } from "@/components/order/send-water-provider";
 import { StationCard, StationCardSkeleton } from "@/components/shared/station-card";
 import { discoverStations } from "@/lib/station-discovery";
 import { homeSection, homeTitle } from "@/components/home/section-styles";
@@ -103,9 +103,43 @@ export function NearbyStations() {
   );
 }
 
-/** "Send water to someone": opens the gift flow. */
+/**
+ * "Send water to someone". Until orders carry the recipient (see
+ * SEND_WATER_ENABLED) it is shown as coming soon and can't be started.
+ */
 export function SendWaterCard() {
   const { openSendWater } = useSendWater();
+  const inner = (
+    <>
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-coral-cta text-white lg:size-14 lg:rounded-lg">
+        <Gift className="size-[22px]" aria-hidden />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex flex-wrap items-center gap-2 text-[15px] font-bold lg:text-lg">
+          Send water to someone
+          {!SEND_WATER_ENABLED && (
+            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-coral-cta-hover">
+              Coming soon
+            </span>
+          )}
+        </span>
+        <span className="text-[13px] text-muted-foreground lg:text-[15px]">
+          Order for family or friends, delivered to their address.
+        </span>
+      </span>
+    </>
+  );
+
+  if (!SEND_WATER_ENABLED) {
+    return (
+      <section className={cn(homeSection, "lg:pt-14")}>
+        <div className="flex w-full items-center gap-3.5 rounded-xl bg-coral-soft p-4 text-foreground lg:gap-5 lg:rounded-2xl lg:px-7 lg:py-6">
+          {inner}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={cn(homeSection, "lg:pt-14")}>
       <button
@@ -113,16 +147,7 @@ export function SendWaterCard() {
         onClick={openSendWater}
         className="group flex w-full items-center gap-3.5 rounded-xl bg-coral-soft p-4 text-left text-foreground transition-colors hover:bg-[#ffe1d6] lg:gap-5 lg:rounded-2xl lg:px-7 lg:py-6"
       >
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-coral-cta text-white lg:size-14 lg:rounded-lg">
-          <Gift className="size-[22px]" aria-hidden />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[15px] font-bold lg:text-lg">Send water to someone</span>
-          {/* The usual muted grey is 4.4:1 on this coral tint; this clears WCAG AA. */}
-          <span className="text-[13px] text-foreground/75 lg:text-[15px]">
-            Order for family or friends, delivered to their address.
-          </span>
-        </span>
+        {inner}
         <ChevronRight className="size-5 shrink-0 text-coral-cta-hover lg:hidden" aria-hidden />
         <span className="hidden h-11 shrink-0 items-center gap-1.5 rounded-lg bg-coral-cta px-5 text-sm font-bold text-white transition-colors group-hover:bg-coral-cta-hover lg:inline-flex">
           Send water
