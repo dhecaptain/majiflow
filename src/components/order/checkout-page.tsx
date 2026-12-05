@@ -853,13 +853,14 @@ function CheckoutForm() {
             {/* Where it goes: the delivery point, or the station for a collection. */}
             <section aria-labelledby="checkout-where" className="overflow-hidden rounded-xl border border-border bg-white">
               {pickup ? (
-                <div className="flex flex-col gap-3 p-4">
+                <div className="flex flex-col gap-3 p-4 lg:p-5">
                   <div className="flex items-start gap-3">
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[var(--brand)]" aria-hidden>
                       <Store className="size-5" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <h2 id="checkout-where" className="text-[15px] font-extrabold tracking-tight text-foreground">
+                      <h2 id="checkout-where" className="flex items-center gap-2.5 text-[15px] font-extrabold tracking-tight text-foreground">
+                        <StepNumber n={1} />
                         Collection
                       </h2>
                       <p className="text-[13px] text-muted-foreground">
@@ -886,26 +887,13 @@ function CheckoutForm() {
                       address={{ lat: location.lat, lng: location.lng, label: "Your delivery point" }}
                       className="h-[140px] w-full rounded-none! border-0! lg:h-[200px]"
                     />
-                  ) : (
-                    <div className="relative h-24 bg-surface-2" aria-hidden>
-                      <svg viewBox="0 0 358 96" preserveAspectRatio="xMidYMid slice" className="block size-full">
-                        <path d="M-5 60 C 80 40, 200 80, 365 50" stroke="white" strokeWidth="14" fill="none" />
-                        <path d="M150 -5 L 160 100" stroke="white" strokeWidth="10" fill="none" />
-                        <rect x="20" y="10" width="80" height="34" rx="6" className="fill-border" />
-                        <rect x="230" y="66" width="100" height="26" rx="6" className="fill-border" />
-                      </svg>
-                      <span className="absolute inset-0 flex items-center justify-center">
-                        <span className="flex size-10 items-center justify-center rounded-full bg-white text-[var(--brand)] shadow-card">
-                          <MapPin className="size-5" />
-                        </span>
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex flex-col gap-3 p-4">
+                  ) : null}
+                  <div className="flex flex-col gap-3 p-4 lg:p-5">
                     <div className="flex items-start gap-3">
                       <div className="min-w-0 flex-1">
-                        <h2 id="checkout-where" className="text-[15px] font-extrabold tracking-tight text-foreground">
-                          {location ? "Delivering to your shared location" : "Delivery location"}
+                        <h2 id="checkout-where" className="flex items-center gap-2.5 text-[15px] font-extrabold tracking-tight text-foreground">
+                          <StepNumber n={1} />
+                          {location ? "Delivering to your pinned location" : "Delivery address"}
                         </h2>
                         <p className="mt-0.5 text-[13px] text-muted-foreground">
                           {[street, estate, city].filter(Boolean).join(" · ") || "No town or area set yet"}
@@ -921,7 +909,7 @@ function CheckoutForm() {
                         className="-mr-2 -mt-2.5 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-bold text-[var(--brand)] hover:text-[var(--brand-deep)] disabled:opacity-60"
                       >
                         {locating ? <ButtonLoader className="size-4" /> : <Navigation className="size-4" aria-hidden />}
-                        {locating ? "Locating…" : "Allow new location"}
+                        {locating ? "Locating…" : location ? "Update pin" : "Use my location"}
                       </button>
                     </div>
                     {locationError && (
@@ -930,7 +918,11 @@ function CheckoutForm() {
                       </p>
                     )}
                     {!location && (
-                      <p className="text-xs text-muted-foreground">Add a pinned location so the rider finds you faster.</p>
+                      <p className="flex items-start gap-2 rounded-md bg-brand-soft/60 px-3 py-2.5 text-xs text-foreground/80">
+                        <MapPin className="mt-px size-4 shrink-0 text-[var(--brand)]" aria-hidden />
+                        Pin your exact spot with &ldquo;Use my location&rdquo; so the rider finds you faster, or type your
+                        address below.
+                      </p>
                     )}
                     <div className="grid gap-3.5 sm:grid-cols-2">
                       <Field label="Town" required error={touch ? errors.city : undefined}>
@@ -1021,7 +1013,8 @@ function CheckoutForm() {
 
             <section aria-labelledby="checkout-details" className={cn(CARD, "flex flex-col gap-3")}>
               <div>
-                <h2 id="checkout-details" className="text-[15px] font-extrabold tracking-tight text-foreground">
+<h2 id="checkout-details" className="flex items-center gap-2.5 text-[15px] font-extrabold tracking-tight text-foreground">
+                  <StepNumber n={2} />
                   Your details
                 </h2>
                 <p className="text-[13px] text-muted-foreground">Who we call when your water arrives.</p>
@@ -1081,7 +1074,8 @@ function CheckoutForm() {
 
             <section aria-labelledby="checkout-payment" className={cn(CARD, "flex flex-col gap-2.5")}>
               <div>
-                <h2 id="checkout-payment" className="text-[15px] font-extrabold tracking-tight text-foreground">
+<h2 id="checkout-payment" className="flex items-center gap-2.5 text-[15px] font-extrabold tracking-tight text-foreground">
+                  <StepNumber n={3} />
                   Payment
                 </h2>
                 <p className="text-[13px] text-muted-foreground">
@@ -1104,7 +1098,7 @@ function CheckoutForm() {
                     tone="brand"
                     icon={<Smartphone className="size-5" aria-hidden />}
                     title="M-Pesa now"
-                    subtitle="STK push to your phone"
+                    subtitle="Approve it on your phone"
                   />
                 )}
               </div>
@@ -1115,38 +1109,14 @@ function CheckoutForm() {
                   : "If the station rejects or cancels a paid order, we start a refund to your M-Pesa and show its progress on the order page. M-Pesa PINs are never seen or stored."}
               </p>
             </section>
-          </div>
 
-          {/* Summary: in the flow on a phone, a sticky column with the pay action on a desktop. */}
-          <div className="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-24">
-            <section aria-labelledby="checkout-summary" className={cn(CARD, "flex flex-col gap-3")}>
-              <h2 id="checkout-summary" className="text-[15px] font-extrabold tracking-tight text-foreground">
-                Order summary
-              </h2>
-              <SendWaterSummary />
-              <ul className="space-y-2.5">
-                {rows.map((r) => (
-                  <li
-                    key={`${r.line.businessId}-${r.line.productId}-${r.line.optionId ?? ""}`}
-                    className="flex items-start justify-between gap-3 text-sm"
-                  >
-                    <span className="min-w-0 truncate text-foreground">
-                      {r.line.quantity} × {r.product!.name}
-                      {r.option && <span className="block text-xs text-muted-foreground">{r.option.label}</span>}
-                    </span>
-                    <span className="shrink-0 font-semibold text-foreground">
-                      {formatKES(r.unitPrice * r.line.quantity)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <OrderTotalsList
-                totals={totals}
-                pickup={pickup}
-                className="space-y-2.5 border-t border-[#eef3fa] pt-3"
-                totalClassName="text-base font-extrabold"
-              />
-
+            <section aria-labelledby="checkout-updates" className={cn(CARD, "flex flex-col gap-2.5")}>
+              <div>
+                <h2 id="checkout-updates" className="text-[15px] font-extrabold tracking-tight text-foreground">
+                  Updates and privacy
+                </h2>
+                <p className="text-[13px] text-muted-foreground">Choose what we keep and how we keep you posted.</p>
+              </div>
               <div className="flex flex-col gap-2">
                 <label className={CHECK_ROW}>
                   <input
@@ -1203,6 +1173,39 @@ function CheckoutForm() {
                   </span>
                 </label>
               </div>
+            </section>
+          </div>
+
+          {/* Summary: in the flow on a phone, a sticky column with the pay action on a desktop. */}
+          <div className="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-24">
+            <section aria-labelledby="checkout-summary" className={cn(CARD, "flex flex-col gap-3")}>
+              <h2 id="checkout-summary" className="text-[15px] font-extrabold tracking-tight text-foreground">
+                Order summary
+              </h2>
+              <SendWaterSummary />
+              <ul className="space-y-2.5">
+                {rows.map((r) => (
+                  <li
+                    key={`${r.line.businessId}-${r.line.productId}-${r.line.optionId ?? ""}`}
+                    className="flex items-start justify-between gap-3 text-sm"
+                  >
+                    <span className="min-w-0 truncate text-foreground">
+                      {r.line.quantity} × {r.product!.name}
+                      {r.option && <span className="block text-xs text-muted-foreground">{r.option.label}</span>}
+                    </span>
+                    <span className="shrink-0 font-semibold text-foreground">
+                      {formatKES(r.unitPrice * r.line.quantity)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <OrderTotalsList
+                totals={totals}
+                pickup={pickup}
+                className="space-y-2.5 border-t border-[#eef3fa] pt-3"
+                totalClassName="text-base font-extrabold"
+              />
+
 
               {stationBlockers.length > 0 && (
                 <div className="rounded-md border border-danger/30 bg-danger-soft p-3" role="alert">
@@ -1317,7 +1320,19 @@ function CheckoutForm() {
   );
 }
 
-const CARD = "rounded-xl border border-border bg-white p-4";
+const CARD = "rounded-xl border border-border bg-white p-4 lg:p-5";
+
+/** The step number in front of a checkout section title. */
+function StepNumber({ n }: { n: number }) {
+  return (
+    <span
+      aria-hidden
+      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-xs font-extrabold text-white"
+    >
+      {n}
+    </span>
+  );
+}
 const INPUT = "h-12 rounded-md text-[15px] shadow-none";
 const CHECK_ROW = "flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-surface-2 p-3";
 const PRIMARY_BUTTON =

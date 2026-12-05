@@ -396,27 +396,33 @@ function CartRow({
 
   const href = itemHref(business.slug, product.id);
   return (
-    <li className="flex flex-col gap-2 border-b border-[#eef3fa] py-3.5">
-      <div className="flex items-center gap-3">
+    <li className="flex flex-col gap-2 border-b border-border/70 py-4 last:border-b-0">
+      {/* Photo, name and line total on top; remove and quantity on their own row, both thumb-sized. */}
+      <div className="flex items-start gap-3">
         <Link
           href={href}
           tabIndex={-1}
           aria-hidden
           className={cn(
-            "relative size-[60px] shrink-0 overflow-hidden rounded-md bg-surface-2",
+            "relative size-16 shrink-0 overflow-hidden rounded-lg bg-surface-2",
             status !== "ok" && "ring-2 ring-danger/40"
           )}
         >
-          <BlurImage src={productImage(product.image)} alt="" fill sizes="60px" className="object-cover" />
+          <BlurImage src={productImage(product.image)} alt="" fill sizes="64px" className="object-cover" />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Link
-            href={href}
-            className="truncate text-[15px] font-bold text-foreground hover:text-[var(--brand)] hover:underline"
-          >
-            {product.name}
-          </Link>
-          <span className="truncate text-[12.5px] text-muted-foreground">
+          <div className="flex items-start justify-between gap-3">
+            <Link
+              href={href}
+              className="line-clamp-2 text-[15px] font-bold leading-snug text-foreground hover:text-[var(--brand)] hover:underline"
+            >
+              {product.name}
+            </Link>
+            <span className="shrink-0 whitespace-nowrap text-[15px] font-extrabold text-foreground">
+              {formatKES(lineSubtotal(row.unitPrice, Math.min(line.quantity, max)))}
+            </span>
+          </div>
+          <span className="text-[13px] leading-snug text-muted-foreground">
             {option ? `${option.label} · ` : ""}
             {formatKES(row.unitPrice)} / {product.unit}
           </span>
@@ -425,41 +431,40 @@ function CartRow({
               {business.name} · {business.city}
             </Link>
           )}
-          <span className="mt-0.5 flex items-center gap-1">
-            <span className="whitespace-nowrap text-sm font-extrabold text-foreground">
-              {formatKES(lineSubtotal(row.unitPrice, Math.min(line.quantity, max)))}
-            </span>
+          <div className="mt-1.5 flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={onRemove}
               aria-label={`Remove ${product.name} from cart`}
-              className="-my-3 ml-1 inline-flex min-h-11 items-center gap-1 px-1.5 text-xs font-medium text-muted-foreground hover:text-danger"
+              className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-[var(--brand)]"
             >
-              <Trash2 className="size-3.5" aria-hidden /> Remove
+              <Trash2 className="size-4" aria-hidden /> Remove
             </button>
-          </span>
+            {status === "out-of-stock" ? (
+              <span className="shrink-0 rounded-md bg-surface-2 px-3 py-2 text-xs font-semibold text-muted-foreground">
+                Out of stock
+              </span>
+            ) : (
+              <QuantityStepper
+                value={line.quantity}
+                min={0}
+                max={Math.max(max, line.quantity)}
+                label={product.name}
+                onChange={onQuantity}
+                className="shrink-0 gap-0 bg-surface-2 p-0 [&_output]:w-7 [&_output]:font-extrabold"
+              />
+            )}
+          </div>
         </div>
-        {status === "out-of-stock" ? (
-          <span className="shrink-0 rounded-md bg-surface-2 px-3 py-2 text-xs font-semibold text-muted-foreground">
-            Out of stock
-          </span>
-        ) : (
-          <QuantityStepper
-            value={line.quantity}
-            min={0}
-            max={Math.max(max, line.quantity)}
-            label={product.name}
-            size="sm"
-            onChange={onQuantity}
-            className="shrink-0 gap-0 rounded-md bg-surface-2 p-0 [&_output]:w-6 [&_output]:font-extrabold"
-          />
-        )}
       </div>
       {(row.deposit > 0 || problem || status === "over-stock") && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pl-[72px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pl-[76px]">
           <div className="min-w-0">
             {row.deposit > 0 && (
-              <p className="text-xs text-muted-foreground">+ {formatKES(row.deposit)} refundable deposit</p>
+              <p className="text-xs text-muted-foreground">
+                + {formatKES(row.deposit * Math.min(line.quantity, max))} refundable deposit
+                {Math.min(line.quantity, max) > 1 ? ` (${formatKES(row.deposit)} each)` : ""}
+              </p>
             )}
             {problem && <p className="text-xs font-medium text-danger">{problem}</p>}
           </div>
