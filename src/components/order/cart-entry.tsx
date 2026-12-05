@@ -7,16 +7,18 @@ import { Repeat2, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStations } from "@/components/order/stations-provider";
 import { resolveCart } from "@/lib/cart";
-import { computeCartTotals } from "@/lib/pricing";
+import { computeCartTotals, feeStations } from "@/lib/pricing";
 import { formatKES } from "@/lib/format";
 import { useMotionSafe } from "@/lib/motion";
 import { useCart } from "@/components/order/cart-provider";
 import { useCartUi } from "@/components/order/cart-ui-provider";
+import { useOrderSession } from "@/components/order/order-session-provider";
 
 /** Item count and order total for the cart, as the cart bar and header show them. */
 export function useCartSummary() {
   const businesses = useStations();
   const { items, hydrated } = useCart();
+  const { fulfilment } = useOrderSession();
   const cart = resolveCart(items, businesses);
   const count = cart.lines.reduce((n, r) => n + r.line.quantity, 0);
   const totals = computeCartTotals(
@@ -28,7 +30,7 @@ export function useCartSummary() {
         unitPrice: r.unitPrice,
         deposit: r.deposit,
       })),
-    businesses
+    feeStations(businesses, fulfilment)
   );
   return { hydrated, count: hydrated ? count : 0, total: totals.total };
 }

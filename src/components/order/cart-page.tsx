@@ -18,7 +18,7 @@ import { OrderTotalsList } from "@/components/shared/order-totals";
 import { useStations } from "@/components/order/stations-provider";
 import { itemHref, resolveCart, type CartLine, type ResolvedCartLine } from "@/lib/cart";
 import { formatKES } from "@/lib/format";
-import { computeCartTotals, lineSubtotal } from "@/lib/pricing";
+import { computeCartTotals, feeStations, lineSubtotal } from "@/lib/pricing";
 import type { Business } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -109,7 +109,7 @@ export function CartPage() {
       unitPrice: r.unitPrice,
       deposit: r.deposit,
     })),
-    pickup ? businesses.map((b) => ({ id: b.id, deliveryFee: 0, freeDeliveryAbove: 0 })) : businesses
+    feeStations(businesses, fulfilment)
   );
   const { total } = totals;
   // Only stations whose free-delivery threshold was actually reached: a station
@@ -244,9 +244,7 @@ export function CartPage() {
                     {
                       id: "pickup" as const,
                       label: "Pickup",
-                      note: station.nearbyDiscountPercent
-                        ? `Save ${station.nearbyDiscountPercent}%`
-                        : "Collect at the station",
+                      note: "Collect at the station",
                     },
                   ].map((option) => {
                     const on = fulfilment === option.id;

@@ -97,7 +97,7 @@ export default async function BusinessProfile({ params }: PageProps) {
               </div>
             </dl>
 
-            <FulfilmentToggle business={business} />
+            <FulfilmentToggle />
 
             {business.freeDeliveryAbove > 0 && business.deliveryFee > 0 && (
               <p className="rounded-md bg-success-soft px-3 py-2.5 text-[13px] font-semibold text-[#14532d]">

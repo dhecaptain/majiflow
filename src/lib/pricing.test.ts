@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCartTotals, deliveryFeeForStation, lineSubtotal } from "@/lib/pricing";
+import { computeCartTotals, deliveryFeeForStation, feeStations, lineSubtotal } from "@/lib/pricing";
 
 const BIO = { id: "bio", deliveryFee: 120, freeDeliveryAbove: 1000 };
 const TRU = { id: "tru", deliveryFee: 80, freeDeliveryAbove: 500 };
@@ -127,5 +127,20 @@ describe("computeCartTotals", () => {
     );
     expect(totals.deposit).toBe(0);
     expect(totals.total).toBe(820);
+  });
+});
+
+describe("feeStations", () => {
+  const stations = [{ id: "a", deliveryFee: 150, freeDeliveryAbove: 1200 }];
+  const lines = [{ businessId: "a", quantity: 1, unitPrice: 300 }];
+
+  it("keeps the station's delivery fee for delivery", () => {
+    expect(computeCartTotals(lines, feeStations(stations, "delivery")).total).toBe(450);
+  });
+
+  it("drops the delivery fee for pickup, as the server does", () => {
+    const totals = computeCartTotals(lines, feeStations(stations, "pickup"));
+    expect(totals.deliveryFee).toBe(0);
+    expect(totals.total).toBe(300);
   });
 });

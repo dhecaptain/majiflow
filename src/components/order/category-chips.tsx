@@ -30,15 +30,22 @@ export function CategoryChips({
       .filter((el): el is HTMLElement => Boolean(el));
     if (sections.length === 0) return;
 
+    // Each callback only lists the sections that changed, so keep the full set
+    // of sections inside the band and highlight the first one on the page.
+    const inBand = new Set<Element>();
     const observer = new IntersectionObserver(
       (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) inBand.add(entry.target);
+          else inBand.delete(entry.target);
+        }
         if (clickLockRef.current) return;
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible) setActive(visible.target.id.replace(/^cat-/, ""));
+        const first = sections.find((section) => inBand.has(section));
+        if (first) setActive(first.id.replace(/^cat-/, ""));
+        // Above the first section (the station header is still on screen): the first chip.
+        else if (sections[0]!.getBoundingClientRect().top > 0) setActive(categories[0]!.id);
       },
-      { rootMargin: "-80px 0px -60% 0px", threshold: [0.1, 0.3, 0.6] }
+      { rootMargin: "-80px 0px -60% 0px", threshold: 0 }
     );
     sections.forEach((s) => observer.observe(s));
     return () => observer.disconnect();
@@ -73,7 +80,7 @@ export function CategoryChips({
             onClick={() => jump(c.id)}
             aria-pressed={active === c.id}
             className={cn(
-              "h-10 shrink-0 rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]",
+              "h-11 shrink-0 rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]",
               active === c.id
                 ? "border-[var(--brand)] bg-brand-soft text-brand-deep"
                 : "border-border bg-white text-foreground hover:border-[var(--brand)]/40"

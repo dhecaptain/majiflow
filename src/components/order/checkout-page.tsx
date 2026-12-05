@@ -33,7 +33,7 @@ import { useToast } from "@/components/ui/toast";
 import { useStations } from "@/components/order/stations-provider";
 import { CITIES, ESTATES } from "@/lib/constants";
 import { formatKES } from "@/lib/format";
-import { computeCartTotals, deliveryFeeForStation } from "@/lib/pricing";
+import { computeCartTotals, deliveryFeeForStation, feeStations } from "@/lib/pricing";
 import {
   captureLocationBestEffort,
   geolocationErrorMessage,
@@ -218,9 +218,7 @@ function CheckoutForm() {
       unitPrice: r.unitPrice,
       deposit: r.deposit,
     })),
-    pickup
-      ? businesses.map((b) => ({ id: b.id, deliveryFee: 0, freeDeliveryAbove: 0 }))
-      : businesses
+    feeStations(businesses, fulfilment)
   );
   const { total } = totals;
   const totalsByStation = new Map(totals.groups.map((group) => [group.businessId, group]));
@@ -561,7 +559,8 @@ function CheckoutForm() {
                   locationAt: coords?.at,
                 },
             placedAt: new Date().toISOString(),
-            eta: pickup ? "Ready to collect" : "≈ 50 min",
+            // The station's own delivery estimate, not a made-up number.
+            eta: pickup ? "Ready to collect" : `≈ ${station.avgDeliveryMinutes} min`,
             consent: { location: shareLocation, smsUpdates, updatedAt: new Date().toISOString() },
           };
           created.push(await createOrder(order));

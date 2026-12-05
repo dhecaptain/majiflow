@@ -86,13 +86,7 @@ export function NearbyStationCard({
           {delivers ? (
             <span>{formatKES(business.deliveryFee)} delivery</span>
           ) : (
-            business.nearbyDiscountPercent ? (
-              <span className="font-medium text-[var(--brand)]">
-                {business.nearbyDiscountPercent}% off for pickup
-              </span>
-            ) : (
-              <span>Pickup only</span>
-            )
+            <span>Pickup only</span>
           )}
         </span>
       </span>

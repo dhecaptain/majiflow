@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import { productImage } from "@/lib/product-images";
 import { useStations } from "@/components/order/stations-provider";
 import { itemHref, resolveCart } from "@/lib/cart";
-import { computeCartTotals, lineSubtotal } from "@/lib/pricing";
+import { computeCartTotals, feeStations, lineSubtotal } from "@/lib/pricing";
+import { useOrderSession } from "@/components/order/order-session-provider";
 import { formatKES } from "@/lib/format";
 import { useMotionSafe } from "@/lib/motion";
 import { useFocusTrap } from "@/lib/use-focus-trap";
@@ -28,6 +29,7 @@ import { OrderTotalsList } from "@/components/shared/order-totals";
  */
 export function CartDrawer() {
   const businesses = useStations();
+  const { fulfilment } = useOrderSession();
   const { items, hydrated, updateQuantity, removeItem } = useCart();
   const { open, closeCart } = useCartUi();
   const { reduce, transition } = useMotionSafe();
@@ -58,7 +60,7 @@ export function CartDrawer() {
       unitPrice: r.unitPrice,
       deposit: r.deposit,
     })),
-    businesses
+    feeStations(businesses, fulfilment)
   );
   const count = cart.lines.reduce((n, r) => n + r.line.quantity, 0);
 

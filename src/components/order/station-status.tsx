@@ -3,12 +3,9 @@
 import Link from "next/link";
 import { AlertCircle, ShoppingBag } from "lucide-react";
 import type { Business } from "@/lib/types";
-import { useStations } from "@/components/order/stations-provider";
-import { resolveCart } from "@/lib/cart";
-import { lineSubtotal } from "@/lib/pricing";
 import { formatKES } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useCart } from "@/components/order/cart-provider";
+import { useCartSummary } from "@/components/order/cart-entry";
 import { useBusinessAvailability } from "@/components/shared/business-availability";
 import { useOrderSession } from "@/components/order/order-session-provider";
 import { useBottomBarLift } from "@/lib/use-bottom-bar";
@@ -41,26 +38,22 @@ export function StationAvailabilityNotice({ business, className }: { business: B
 }
 
 /**
- * Sticky bar with what is in the cart; one tap to the cart. An order comes
- * from one station, so this is the whole cart, even on another station's page
- * (where a phone has no header cart button).
+ * Sticky bar with what is in the cart; one tap to the cart. It shows the whole
+ * cart (an order comes from one station) with the same count and total as the
+ * header, even on another station's page, where a phone has no header cart.
  */
 export function StationCartBar() {
-  const businesses = useStations();
-  const { items, hydrated } = useCart();
-  const cart = resolveCart(items, businesses);
-  const here = cart.orderable;
-  const visible = hydrated && here.length > 0;
+  const { hydrated, count, total } = useCartSummary();
+  const visible = hydrated && count > 0;
   useBottomBarLift(visible);
   if (!visible) return null;
-  const count = here.reduce((n, l) => n + l.line.quantity, 0);
-  const subtotal = here.reduce((sum, l) => sum + lineSubtotal(l.unitPrice, l.line.quantity), 0);
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#eef3fa] bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-md lg:border-0 lg:bg-transparent lg:pb-6 lg:backdrop-blur-none">
+    // Phones and tablets: from lg the header's cart button carries the same count and total.
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-md lg:hidden">
       <Link
         href="/cart"
-        aria-label={`View cart: ${count} ${count === 1 ? "item" : "items"}, ${formatKES(subtotal)}`}
+        aria-label={`View cart: ${count} ${count === 1 ? "item" : "items"}, ${formatKES(total)}`}
         className="mx-auto flex h-14 max-w-xl items-center gap-3 rounded-lg bg-[var(--brand)] px-4 text-white shadow-accent transition-colors hover:bg-[var(--cta-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
       >
         <span className="flex h-7 min-w-7 items-center justify-center rounded-md bg-white/20 px-1.5 text-sm font-extrabold">
@@ -70,7 +63,7 @@ export function StationCartBar() {
           <ShoppingBag className="size-5" aria-hidden />
           View cart
         </span>
-        <span className="text-base font-extrabold">{formatKES(subtotal)}</span>
+        <span className="text-base font-extrabold">{formatKES(total)}</span>
       </Link>
     </div>
   );
@@ -96,18 +89,27 @@ export function StationOpenPill({ business }: { business: Business }) {
 }
 
 /** Delivery or pickup, remembered for the whole order. */
-export function FulfilmentToggle({ business }: { business: Business }) {
+export function FulfilmentToggle() {
   const { fulfilment, setFulfilment } = useOrderSession();
+  // The delivery time is already in the stats row above, so the notes say what each choice means.
   const options = [
-    { id: "delivery" as const, label: "Delivery", note: `~${business.avgDeliveryMinutes} min` },
-    {
-      id: "pickup" as const,
-      label: "Pickup",
-      note: business.nearbyDiscountPercent ? `Save ${business.nearbyDiscountPercent}%` : "Collect yourself",
-    },
+    { id: "delivery" as const, label: "Delivery", note: "to your door" },
+    { id: "pickup" as const, label: "Pickup", note: "no delivery fee" },
   ];
   return (
-    <div role="radiogroup" aria-label="How you get your order" className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-surface-2 p-1">
+    <div
+      role="radiogroup"
+      aria-label="How you get your order"
+      className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-surface-2 p-1"
+      onKeyDown={(event) => {
+        // A radio group moves with the arrow keys; Tab enters and leaves it.
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        const next = fulfilment === "delivery" ? "pickup" : "delivery";
+        setFulfilment(next);
+        event.currentTarget.querySelector<HTMLButtonElement>(`[data-option="${next}"]`)?.focus();
+      }}
+    >
       {options.map((option) => {
         const on = fulfilment === option.id;
         return (
@@ -116,6 +118,8 @@ export function FulfilmentToggle({ business }: { business: Business }) {
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={on ? 0 : -1}
+            data-option={option.id}
             onClick={() => setFulfilment(option.id)}
             className={cn(
               "flex h-11 items-center justify-center gap-1.5 rounded-md text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--brand)]",

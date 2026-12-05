@@ -69,6 +69,19 @@ export function deliveryFeeForStation(
   return station.deliveryFee;
 }
 
+/**
+ * The fee rules to total a cart with: pickup orders carry no delivery fee
+ * (the server charges none either), so every total on screen agrees.
+ */
+export function feeStations<T extends StationFeeInfo>(
+  stations: readonly T[],
+  fulfilment: "delivery" | "pickup"
+): readonly StationFeeInfo[] {
+  return fulfilment === "pickup"
+    ? stations.map((station) => ({ ...station, deliveryFee: 0, freeDeliveryAbove: 0 }))
+    : stations;
+}
+
 export function computeCartTotals(
   lines: CartLineLike[],
   stations: readonly StationFeeInfo[]
