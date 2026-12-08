@@ -10,7 +10,8 @@ export const JOURNEY_FALLBACK: Record<JourneyStep, string> = {
 };
 
 const ALLOWED: Record<JourneyStep, RegExp> = {
-  browse: /^\/browse(?:\?[^#]*)?$/,
+  // The station list, or the map home it now sits beside.
+  browse: /^\/(?:browse|app)(?:\?[^#]*)?$/,
   station: /^\/browse\/[A-Za-z0-9-]+(?:\/[A-Za-z0-9-]+)?(?:#menu)?$/,
 };
 

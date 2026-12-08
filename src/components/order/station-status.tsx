@@ -19,18 +19,16 @@ export function StationAvailabilityNotice({ business, className }: { business: B
     <div
       role="status"
       className={cn(
-        "flex items-start gap-3 rounded-lg border p-4 text-sm",
+        "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-[13px] leading-snug",
         closed ? "border-danger/25 bg-danger-soft text-danger" : "border-warning/25 bg-warning-soft text-warning",
         className
       )}
     >
-      <AlertCircle className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <AlertCircle className="mt-px size-4 shrink-0" aria-hidden />
       <p>
-        <strong className="font-semibold">
-          {closed ? `${business.name} is closed right now.` : `${business.name} hasn't confirmed its hours.`}
-        </strong>{" "}
+        <strong className="font-semibold">{closed ? "Closed right now." : "Hours not confirmed."}</strong>{" "}
         {closed
-          ? `${availability.hoursLabel}. You can browse, but ordering opens during these hours.`
+          ? `${availability.hoursLabel}. You can look around; ordering opens then.`
           : "Ordering is paused until the station publishes its opening hours."}
       </p>
     </div>
@@ -89,12 +87,16 @@ export function StationOpenPill({ business }: { business: Business }) {
 }
 
 /** Delivery or pickup, remembered for the whole order. */
-export function FulfilmentToggle() {
+export function FulfilmentToggle({ deliveryFee }: { deliveryFee?: number } = {}) {
   const { fulfilment, setFulfilment } = useOrderSession();
-  // The delivery time is already in the stats row above, so the notes say what each choice means.
+  // Short notes so both halves fit a phone: the price of each choice when known.
   const options = [
-    { id: "delivery" as const, label: "Delivery", note: "to your door" },
-    { id: "pickup" as const, label: "Pickup", note: "no delivery fee" },
+    {
+      id: "delivery" as const,
+      label: "Delivery",
+      note: deliveryFee === undefined ? "to your door" : deliveryFee === 0 ? "free" : formatKES(deliveryFee),
+    },
+    { id: "pickup" as const, label: "Pick up", note: deliveryFee === undefined ? "no fee" : "free" },
   ];
   return (
     <div
@@ -122,7 +124,7 @@ export function FulfilmentToggle() {
             data-option={option.id}
             onClick={() => setFulfilment(option.id)}
             className={cn(
-              "flex h-11 items-center justify-center gap-1.5 rounded-md text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--brand)]",
+              "flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--brand)]",
               on ? "bg-white text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground"
             )}
           >

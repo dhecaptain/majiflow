@@ -17,6 +17,7 @@ import { useCustomer } from "@/components/order/customer-provider";
 import { useCartSummary } from "@/components/order/cart-entry";
 import { useCartUi } from "@/components/order/cart-ui-provider";
 import { useToast } from "@/components/ui/toast";
+import { JourneyRecorder } from "@/components/order/journey";
 import { addressLabel } from "@/components/layout/site-header";
 import { CATEGORY_IMAGES } from "@/components/shared/category-images";
 import { startingPrice } from "@/components/shared/station-card";
@@ -139,6 +140,8 @@ export function AppHome() {
 
   return (
     <div className="fixed inset-x-0 top-0 bottom-[var(--tabbar-h)] isolate overflow-hidden bg-muted lg:static lg:grid lg:h-[calc(100dvh-73px)] lg:grid-cols-[420px_minmax(0,1fr)]">
+      {/* A station's Back button returns here. */}
+      <JourneyRecorder step="browse" href="/app" />
       {/* z-0 keeps Leaflet's own layers under the sheet; its credit line rides above the sheet. */}
       <div
         className="mf-map-under-sheet absolute inset-0 z-0 lg:relative lg:order-2"

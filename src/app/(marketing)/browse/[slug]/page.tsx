@@ -65,42 +65,27 @@ export default async function BusinessProfile({ params }: PageProps) {
                 )}
               </div>
               <h1 className="font-display text-[26px] font-bold leading-tight text-foreground lg:text-4xl">{business.name}</h1>
-              <p className="text-sm text-muted-foreground lg:text-base">{business.tagline || areas}</p>
+              {/* One line of the facts people compare on; the full details sit in "About this station". */}
+              <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground lg:text-base">
+                {hasRating ? (
+                  <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                    <Star className="size-4 fill-sun text-sun" aria-hidden />
+                    {business.rating.toFixed(1)}
+                    <span className="font-normal text-muted-foreground">({business.reviewCount})</span>
+                  </span>
+                ) : (
+                  <span className="font-semibold text-foreground">New</span>
+                )}
+                <span aria-hidden>·</span>
+                <span>~{business.avgDeliveryMinutes} min delivery</span>
+              </p>
+              <p className="text-sm text-muted-foreground">{areas}</p>
+              {business.tagline && <p className="text-sm text-muted-foreground">{business.tagline}</p>}
             </div>
 
-            <dl className="grid grid-cols-3 divide-x divide-border rounded-lg border border-border">
-              <div className="flex flex-col items-center gap-0.5 px-2 py-3">
-                <dt className="sr-only">Rating</dt>
-                <dd className="flex items-center gap-1 text-[15px] font-extrabold text-foreground">
-                  {hasRating ? (
-                    <>
-                      <Star className="size-4 fill-sun text-sun" aria-hidden />
-                      {business.rating.toFixed(1)}
-                    </>
-                  ) : (
-                    "New"
-                  )}
-                </dd>
-                <dd className="text-xs text-muted-foreground">{hasRating ? `${business.reviewCount} reviews` : "No reviews yet"}</dd>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 px-2 py-3">
-                <dt className="sr-only">Delivery time</dt>
-                <dd className="text-[15px] font-extrabold text-foreground">~{business.avgDeliveryMinutes} min</dd>
-                <dd className="text-xs text-muted-foreground">Delivery</dd>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 px-2 py-3">
-                <dt className="sr-only">Delivery fee</dt>
-                <dd className="text-[15px] font-extrabold text-foreground">
-                  {business.deliveryFee === 0 ? "Free" : formatKES(business.deliveryFee)}
-                </dd>
-                <dd className="text-xs text-muted-foreground">Delivery fee</dd>
-              </div>
-            </dl>
-
-            <FulfilmentToggle />
-
+            <FulfilmentToggle deliveryFee={business.deliveryFee} />
             {business.freeDeliveryAbove > 0 && business.deliveryFee > 0 && (
-              <p className="rounded-md bg-success-soft px-3 py-2.5 text-[13px] font-semibold text-[#14532d]">
+              <p className="-mt-2 text-[13px] font-semibold text-[var(--success)]">
                 Free delivery on orders over {formatKES(business.freeDeliveryAbove)}
               </p>
             )}
