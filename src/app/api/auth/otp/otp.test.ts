@@ -21,6 +21,10 @@ const otp = vi.hoisted(() => ({
 
 const auth = vi.hoisted(() => ({
   findUserByPhone: vi.fn<() => Promise<{ id: string } | null>>(async () => null),
+  AuthenticationError: class AuthenticationError extends Error {},
+  authenticatePhone: vi.fn(async () => ({ id: "u1", name: "Wanjiru", email: null, phone: "0712345678", role: "customer" })),
+  createPhoneAccount: vi.fn(async () => ({ id: "u2", name: "Achieng", email: null, phone: "0712345678", role: "customer" })),
+  createSession: vi.fn<(userId: string, options?: { cookie?: boolean }) => Promise<string>>(async () => "a".repeat(64)),
 }));
 
 const sms = vi.hoisted(() => ({
@@ -98,5 +102,29 @@ describe("POST /api/auth/otp/verify", () => {
     const response = await verify(post({ phone: "nope", code: "123456" }));
 
     expect(response.status).toBe(422);
+  });
+
+  it("signs the website in with a cookie and never returns the token", async () => {
+    auth.findUserByPhone.mockResolvedValueOnce({ id: "u1" });
+    auth.createSession.mockClear();
+    const response = await verify(post({ phone: "0712345678", code: "123456" }));
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.user.id).toBe("u1");
+    expect(body.token).toBeUndefined();
+    expect(auth.createSession).toHaveBeenCalledWith("u1");
+  });
+
+  it("hands the app its session token instead of a cookie", async () => {
+    auth.findUserByPhone.mockResolvedValueOnce(null);
+    auth.createSession.mockClear();
+    const response = await verify(post({ phone: "0712345678", code: "123456", name: "Achieng", client: "app" }));
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.user.id).toBe("u2");
+    expect(body.token).toBe("a".repeat(64));
+    expect(auth.createSession).toHaveBeenCalledWith("u2", { cookie: false });
   });
 });

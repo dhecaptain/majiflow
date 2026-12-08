@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   token: "session-token",
+  authorization: null as string | null,
   deletedCondition: null as unknown,
   deleteCookie: vi.fn(),
   phoneUser: null as { id: string; name: string; email: string | null; phone: string; role: string } | null,
 }));
 
 vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => new Headers(state.authorization ? { authorization: state.authorization } : {})),
   cookies: vi.fn(async () => ({
     get: () => (state.token ? { value: state.token } : undefined),
     delete: state.deleteCookie,
@@ -45,6 +47,7 @@ import { authenticatePhone, logoutCurrentSession } from "./auth";
 describe("logoutCurrentSession", () => {
   beforeEach(() => {
     state.token = "session-token";
+    state.authorization = null;
     state.deletedCondition = null;
     state.deleteCookie.mockClear();
   });
@@ -66,6 +69,34 @@ describe("logoutCurrentSession", () => {
 
     expect(state.deletedCondition).toBeNull();
     expect(state.deleteCookie).toHaveBeenCalledWith("mf_session");
+  });
+});
+
+describe("app sessions (bearer token)", () => {
+  const appToken = "b".repeat(64);
+
+  beforeEach(() => {
+    state.token = "";
+    state.deletedCondition = null;
+    state.deleteCookie.mockClear();
+  });
+
+  it("signs out the app's session without touching cookies", async () => {
+    state.authorization = `Bearer ${appToken}`;
+
+    await logoutCurrentSession();
+
+    expect(state.deletedCondition).toMatchObject({ column: "token_hash" });
+    expect((state.deletedCondition as { value: string }).value).toHaveLength(64);
+    expect(state.deleteCookie).not.toHaveBeenCalled();
+  });
+
+  it("ignores a bearer value that is not a session token", async () => {
+    state.authorization = "Bearer not-a-token";
+
+    await logoutCurrentSession();
+
+    expect(state.deletedCondition).toBeNull();
   });
 });
 
