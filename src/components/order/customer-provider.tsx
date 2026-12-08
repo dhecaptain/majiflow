@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -12,6 +13,15 @@ import type { CustomerAccountProfile, SavedAddress } from "@/lib/account";
 import { accountApi } from "@/lib/account-client";
 import type { DeliveryAddress } from "@/lib/types";
 import { markLoaded } from "@/lib/load-progress";
+import { useToast } from "@/components/ui/toast";
+import {
+  ACCOUNT_CHANGED_EVENT,
+  claimableGuestOrders,
+  clearGuestData,
+  draftHasDetails,
+  forgetGuestOrders,
+  readCheckoutDraft,
+} from "@/lib/guest-data";
 
 export interface CustomerProfile {
   name: string;
@@ -137,6 +147,8 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   const [loggedIn, setLoggedIn] = useState(false);
   const [role, setRole] = useState<"customer" | "business_owner" | null>(null);
   const [accountSynced, setAccountSynced] = useState(false);
+  const { toast } = useToast();
+  const carriedForRef = useRef<string | null>(null);
 
   const applyAccount = useCallback((account: CustomerAccountProfile, addresses: SavedAddress[]) => {
     setProfile(profileFromAccount(account, addresses));
@@ -206,6 +218,62 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     writeLocal(AUTH_KEY, loggedIn ? "1" : "0");
   }, [loggedIn, hydrated]);
 
+  // Signing in or creating an account picks up what was done here as a guest:
+  // orders placed with this account's phone move into it, and the address
+  // typed at checkout becomes the account's first saved address.
+  useEffect(() => {
+    if (!loggedIn || !accountSynced) return;
+    const identity = (profile.email || profile.phone).trim().toLowerCase();
+    if (!identity || carriedForRef.current === identity) return;
+    carriedForRef.current = identity;
+    const orders = claimableGuestOrders(profile.phone);
+    const draft = readCheckoutDraft();
+    const needsAddress = profile.addresses.length === 0 && draftHasDetails(draft) && draft.estate.trim().length > 0;
+    if (orders.length === 0 && !needsAddress) return;
+    void (async () => {
+      let moved = 0;
+      if (orders.length > 0) {
+        const result = await accountApi.claimGuestOrders(orders.map((o) => o.id));
+        if (result.ok) {
+          forgetGuestOrders([...result.data.claimed, ...result.data.alreadyYours]);
+          moved = result.data.claimed.length;
+        }
+      }
+      let addressSaved = false;
+      if (needsAddress && draft) {
+        const saved = await accountApi.saveAddress({
+          label: "Home",
+          estate: draft.estate.trim(),
+          street: draft.street.trim() || undefined,
+          building: draft.building.trim() || undefined,
+          floor: draft.floor.trim() || undefined,
+          city: draft.city.trim() || undefined,
+          landmark: draft.notes.trim() || undefined,
+          phone: profile.phone || draft.phone.trim() || undefined,
+          lat: draft.location?.lat,
+          lng: draft.location?.lng,
+          accuracy: draft.location?.accuracy,
+          locationAt: draft.location?.at || undefined,
+          makeDefault: true,
+        });
+        addressSaved = saved.ok;
+        if (saved.ok) await refreshAccount();
+      }
+      if (moved > 0 || addressSaved) {
+        window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+        const parts = [
+          moved > 0 ? `${moved} ${moved === 1 ? "order" : "orders"}` : "",
+          addressSaved ? "your delivery address" : "",
+        ].filter(Boolean);
+        toast({
+          kind: "success",
+          title: "Added to your account",
+          message: `We moved ${parts.join(" and ")} from your guest checkout into your account.`,
+        });
+      }
+    })();
+  }, [loggedIn, accountSynced, profile.email, profile.phone, profile.addresses.length, refreshAccount, toast]);
+
   const saveCustomer = useCallback((p: Partial<CustomerProfile>) => {
     setProfile((prev) => ({ ...prev, ...p }));
   }, []);
@@ -261,6 +329,9 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   }, [refreshAccount]);
 
   const logout = useCallback(() => {
+    // A shared phone should not keep the last person's checkout details.
+    clearGuestData();
+    carriedForRef.current = null;
     setLoggedIn(false);
     setRole(null);
     setAccountSynced(false);
@@ -276,6 +347,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       window.localStorage.removeItem(AUTH_KEY);
       window.localStorage.removeItem(CONSENT_KEY);
       window.localStorage.removeItem(CART_KEY);
+      clearGuestData();
     } catch {
       /* noop */
     }

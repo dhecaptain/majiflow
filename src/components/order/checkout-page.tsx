@@ -52,6 +52,14 @@ import { MpesaWait } from "@/components/motion/mpesa-wait";
 import { SuccessCheck } from "@/components/motion/success-check";
 import { OrderTotalsList } from "@/components/shared/order-totals";
 import { SendWaterSummary } from "@/components/order/send-water-summary";
+import {
+  clearCheckoutDraft,
+  pinKey,
+  readCheckoutDraft,
+  rememberGuestOrders,
+  saveCheckoutDraft,
+  type CheckoutDraft,
+} from "@/lib/guest-data";
 
 type PayState = "idle" | "working" | "awaiting-provider" | "failed" | "stale";
 type FieldErrors = Record<string, string>;
@@ -130,6 +138,25 @@ function prefillFromAddress(a: DeliveryAddress | undefined) {
   };
 }
 
+/**
+ * The prefill with the stored checkout draft on top. The draft's address
+ * fields only count while the customer is on the same pin they typed them
+ * against; after picking a new spot on the map, the new spot's details win.
+ */
+function prefillWithDraft(base: ReturnType<typeof prefillFromAddress>, draft: CheckoutDraft | null) {
+  if (!draft || draft.basedOn !== pinKey(base.location)) return base;
+  const pick = (stored: string, fallback: string) => (stored.trim() ? stored : fallback);
+  return {
+    city: pick(draft.city, base.city),
+    estate: pick(draft.estate, base.estate),
+    street: pick(draft.street, base.street),
+    building: pick(draft.building, base.building),
+    floor: pick(draft.floor, base.floor),
+    notes: pick(draft.notes, base.notes),
+    location: draft.location ?? base.location,
+  };
+}
+
 export function CheckoutPage() {
   const { hydrated, accountSynced } = useCustomer();
   const { hydrated: sessionHydrated } = useOrderSession();
@@ -151,11 +178,15 @@ function CheckoutForm() {
   // at the station's own address.
   const pickup = fulfilment === "pickup";
 
-  const [name, setName] = useState(profile.name);
-  const [phone, setPhone] = useState(profile.phone);
-  const [email, setEmail] = useState(profile.email ?? "");
+  // What was typed here before a refresh (or before signing in) comes back.
+  const [draft] = useState(readCheckoutDraft);
+  const [name, setName] = useState(profile.name || draft?.name || "");
+  const [phone, setPhone] = useState(profile.phone || draft?.phone || "");
+  const [email, setEmail] = useState(profile.email || draft?.email || "");
   // The location picked in this session (guest or signed in) wins over the profile default.
-  const [prefill] = useState(() => prefillFromAddress(sessionAddress ?? defaultAddress(profile)));
+  const [base] = useState(() => prefillFromAddress(sessionAddress ?? defaultAddress(profile)));
+  const draftBasis = pinKey(base.location);
+  const [prefill] = useState(() => prefillWithDraft(base, draft));
   const [city, setCity] = useState(prefill.city);
   const [estate, setEstate] = useState(prefill.estate);
   const [street, setStreet] = useState(prefill.street);
@@ -187,6 +218,43 @@ function CheckoutForm() {
   const orderIdsRef = useRef<string[] | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [testMode, setTestMode] = useState(false);
+  const checkoutDoneRef = useRef(false);
+
+  // Keep the form on this device as it is typed, so a refresh, a dropped
+  // connection or signing in halfway through never loses it.
+  useEffect(() => {
+    if (checkoutDoneRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (checkoutDoneRef.current) return;
+      saveCheckoutDraft({ name, phone, email, city, estate, street, building, floor, notes, location, basedOn: draftBasis });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [name, phone, email, city, estate, street, building, floor, notes, location, draftBasis]);
+
+  /** The order went through: keep the details only if the customer asked us to. */
+  const settleDraft = () => {
+    checkoutDoneRef.current = true;
+    if (saveProfile && !loggedIn) {
+      saveCheckoutDraft({
+        name,
+        phone,
+        email,
+        city,
+        estate,
+        street,
+        building,
+        floor,
+        notes,
+        location,
+        basedOn: draftBasis,
+        remembered: true,
+      });
+    } else {
+      // A signed-in customer's details live in the account; a guest who did
+      // not ask to be remembered leaves nothing behind.
+      clearCheckoutDraft();
+    }
+  };
 
   // The mobile pay bar owns the bottom of the screen; tell the toast stack to
   // sit above it so notifications never cover the pay button.
@@ -420,6 +488,7 @@ function CheckoutForm() {
         if (!first) return;
         setLastOrder(first);
         clear();
+        settleDraft();
         setPayState("idle");
         toast({
           kind: "success",
@@ -573,6 +642,13 @@ function CheckoutForm() {
           created.push(await createOrder(order));
         }
         orderIdsRef.current = created.map((o) => o.id);
+        // A guest's orders are remembered on this device, so creating an
+        // account (or signing in) later moves them into it.
+        if (!loggedIn) {
+          rememberGuestOrders(
+            created.map((o) => ({ id: o.id, orderNumber: o.orderNumber, phone: o.customerPhone, placedAt: o.placedAt }))
+          );
+        }
       }
 
       /** The orders are in: save what the customer asked us to, then take them to tracking. */
@@ -592,6 +668,7 @@ function CheckoutForm() {
           }
           setLastOrder(first);
           clear();
+          settleDraft();
           if (saveProfile) {
             saveProfileDetails({
               name,

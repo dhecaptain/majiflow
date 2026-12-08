@@ -13,6 +13,7 @@ import { formatKES } from "@/lib/format";
 import type { Order, OrderStatus } from "@/lib/types";
 import { ORDER_STATUS_META } from "@/components/ui/order-status-badge";
 import { cn } from "@/lib/utils";
+import { ACCOUNT_CHANGED_EVENT } from "@/lib/guest-data";
 
 export type Resource<T> =
   | { status: "loading" }
@@ -50,6 +51,14 @@ export function useAccountResource<T>(key: string, load: () => Promise<AccountRe
   const reload = useCallback(() => {
     setResource({ status: "loading" });
     setAttempt((n) => n + 1);
+  }, []);
+
+  // Guest orders moved into the account after this screen loaded: refetch
+  // quietly, keeping what is shown until the fresh data arrives.
+  useEffect(() => {
+    const refetch = () => setAttempt((n) => n + 1);
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, refetch);
+    return () => window.removeEventListener(ACCOUNT_CHANGED_EVENT, refetch);
   }, []);
 
   /** Swap in fresh data returned by a mutation without another round trip. */
