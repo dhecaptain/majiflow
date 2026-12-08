@@ -14,7 +14,7 @@ interface Tab {
 }
 
 const TABS: Tab[] = [
-  { href: "/", label: "Home", icon: House, match: (p) => p === "/" },
+  { href: "/app", label: "Home", icon: House, match: (p) => p === "/app" || p === "/" },
   { href: "/browse", label: "Stations", icon: Droplet, match: (p) => p === "/browse" },
   { href: "/account/orders", label: "Orders", icon: ReceiptText, match: (p) => p.startsWith("/account/orders") },
   {
@@ -29,11 +29,11 @@ const TABS: Tab[] = [
 const CONTENT_PAGES = new Set(["/about", "/how-it-works", "/faqs", "/contact", "/privacy", "/terms", "/for-business", "/pricing"]);
 
 export function showsTabBar(pathname: string): boolean {
-  return pathname === "/" || pathname === "/browse" || pathname.startsWith("/account") || CONTENT_PAGES.has(pathname);
+  return pathname === "/" || pathname === "/app" || pathname === "/browse" || pathname.startsWith("/account") || CONTENT_PAGES.has(pathname);
 }
 
 /**
- * Phone navigation: Home, Stations, Orders, Account. Hidden from `lg` up,
+ * Phone navigation: Home (the map at /app), Stations, Orders, Account. Hidden from `lg` up,
  * where the header carries the same links. While it shows, it raises
  * `--tabbar-h` so floating bars and toasts sit above it.
  */

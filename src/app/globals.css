@@ -720,3 +720,13 @@
 .mf-station-tooltip strong {
   color: var(--foreground);
 }
+
+/* App home: Leaflet's bottom controls (the map credit) sit just above the phone sheet. */
+.mf-map-under-sheet .leaflet-bottom {
+  bottom: var(--sheet-h, 0px);
+}
+@media (min-width: 1024px) {
+  .mf-map-under-sheet .leaflet-bottom {
+    bottom: 0;
+  }
+}

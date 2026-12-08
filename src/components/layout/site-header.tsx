@@ -21,6 +21,7 @@ import type { DeliveryAddress } from "@/lib/types";
  */
 function ownsPhoneTopBar(pathname: string) {
   return (
+    pathname === "/app" ||
     pathname.startsWith("/browse/") ||
     pathname === "/cart" ||
     pathname === "/checkout" ||

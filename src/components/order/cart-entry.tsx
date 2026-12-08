@@ -48,6 +48,8 @@ export function FloatingCartBar() {
   // Station pages, cart, checkout and tracking own their own summary bars;
   // sign-in and sign-up stay focused on the form.
   const hiddenRoute =
+    // The app home's top bar carries its own cart button.
+    pathname === "/app" ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/cart" ||
