@@ -32,6 +32,30 @@ export function demoStationsEnabled(): boolean {
   return process.env.NODE_ENV !== "production";
 }
 
+/**
+ * Development aid: demo stations named in MF_DEMO_OPEN_ALL_DAY (comma-separated
+ * slugs) are open every day, all day, so the order flow can be tried at any
+ * hour. Only demo stations are touched, and only while demo stations are on.
+ */
+const ALL_DAY = { open: "00:00", close: "23:59" };
+
+function withDemoHours(station: Business): Business {
+  const slugs = (process.env.MF_DEMO_OPEN_ALL_DAY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!slugs.includes(station.slug)) return station;
+  return {
+    ...station,
+    openingHours: {
+      monday: ALL_DAY,
+      tuesday: ALL_DAY,
+      wednesday: ALL_DAY,
+      thursday: ALL_DAY,
+      friday: ALL_DAY,
+      saturday: ALL_DAY,
+      sunday: ALL_DAY,
+    },
+  };
+}
+
 function databaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
 }
@@ -58,7 +82,9 @@ async function loadDatabaseStations(now = new Date()): Promise<Business[]> {
 async function loadStations(): Promise<Business[]> {
   const fromDatabase = await loadDatabaseStations();
   const taken = new Set(fromDatabase.map((station) => station.slug));
-  const demo = demoStationsEnabled() ? demoStations.filter((station) => !taken.has(station.slug)) : [];
+  const demo = demoStationsEnabled()
+    ? demoStations.filter((station) => !taken.has(station.slug)).map(withDemoHours)
+    : [];
   return [...fromDatabase, ...demo].map(withPaymentOptions);
 }
 
@@ -93,7 +119,7 @@ export async function getStationBySlug(slug: string): Promise<Business | null> {
 export async function getOrderableStation(id: string): Promise<Business | null> {
   if (demoStationsEnabled()) {
     const demo = demoStations.find((station) => station.id === id);
-    if (demo) return withPaymentOptions(demo);
+    if (demo) return withPaymentOptions(withDemoHours(demo));
   }
   if (!databaseConfigured() || !/^[0-9a-f-]{36}$/i.test(id)) return null;
   const station = (await loadDatabaseStations()).find((candidate) => candidate.id === id);
