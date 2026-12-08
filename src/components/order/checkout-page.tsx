@@ -201,6 +201,7 @@ function CheckoutForm() {
   const [shareLocation, setShareLocation] = useState(true);
   const [smsUpdates, setSmsUpdates] = useState(true);
   const [touch, setTouch] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [payState, setPayState] = useState<PayState>("idle");
   const [submitting, setSubmitting] = useState(false);
@@ -294,6 +295,11 @@ function CheckoutForm() {
   const totalsByStation = new Map(totals.groups.map((group) => [group.businessId, group]));
   const station = rows[0]?.business;
 
+  // Once the pin (or saved address) gave a town and area, those fields fold
+  // into the summary line; they open again on "Edit address" or any problem.
+  const addressErrors = touch && Boolean(errors.city || errors.estate || errors.street);
+  const showAreaFields = editingAddress || !city || !estate.trim() || addressErrors;
+
   const savedAddress = defaultAddress(profile);
   const profileComplete = Boolean(profile.name && profile.phone && typeof savedAddress?.lat === "number");
 
@@ -355,9 +361,11 @@ function CheckoutForm() {
   };
 
   const focusField = (key: string) => {
-    formRef.current
-      ?.querySelector<HTMLElement>(`[name="${key}"]`)
-      ?.focus();
+    // A field with an error may only appear on the next render (the folded
+    // address opens itself), so focus after it is drawn.
+    window.requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLElement>(`[name="${key}"]`)?.focus();
+    });
   };
 
   const allowNewLocation = async () => {
@@ -1001,7 +1009,18 @@ function CheckoutForm() {
                         address below.
                       </p>
                     )}
+                    {!showAreaFields && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingAddress(true)}
+                        className="-mt-1 w-fit rounded text-sm font-semibold text-[var(--brand)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
+                      >
+                        Edit address
+                      </button>
+                    )}
                     <div className="grid gap-3.5 sm:grid-cols-2">
+                      {showAreaFields && (
+                        <>
                       <Field label="Town" required error={touch ? errors.city : undefined}>
                         <Select
                           name="city"
@@ -1047,24 +1066,28 @@ function CheckoutForm() {
                           className={INPUT}
                         />
                       </Field>
-                      <Field label="Building / apartment">
+                        </>
+                      )}
+                      <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+                      <Field label="Building">
                         <Input
                           name="building"
                           value={building}
                           onChange={(e) => setBuilding(e.target.value)}
-                          placeholder="e.g. Singa Court, Block B"
+                          placeholder="e.g. Singa Court"
                           className={INPUT}
                         />
                       </Field>
-                      <Field label="Floor / apt no." className="sm:col-span-2">
+                      <Field label="Floor / unit">
                         <Input
                           name="floor"
                           value={floor}
                           onChange={(e) => setFloor(e.target.value)}
-                          placeholder="e.g. 3rd floor, Unit 12"
+                          placeholder="e.g. 3rd, Unit 12"
                           className={INPUT}
                         />
                       </Field>
+                      </div>
                       <div className="sm:col-span-2">
                         <Field
                           label="Landmark / delivery directions"
@@ -1188,12 +1211,9 @@ function CheckoutForm() {
             </section>
 
             <section aria-labelledby="checkout-updates" className={cn(CARD, "flex flex-col gap-2.5")}>
-              <div>
-                <h2 id="checkout-updates" className="text-[15px] font-extrabold tracking-tight text-foreground">
-                  Updates and privacy
-                </h2>
-                <p className="text-[13px] text-muted-foreground">Choose what we keep and how we keep you posted.</p>
-              </div>
+              <h2 id="checkout-updates" className="text-[15px] font-extrabold tracking-tight text-foreground">
+                Updates and privacy
+              </h2>
               <div className="flex flex-col gap-2">
                 <label className={CHECK_ROW}>
                   <input
@@ -1207,10 +1227,9 @@ function CheckoutForm() {
                     aria-describedby="profile-save-note"
                   />
                   <span className="text-xs leading-relaxed text-muted-foreground">
-                    <span className="font-semibold text-foreground">Update my profile with these details</span> so your
-                    next checkout fills itself - name, phone, email and this delivery address.
-                    <span id="profile-save-note" className="block text-muted-foreground/80">
-                      Never saved: card numbers, M-Pesa PINs or quantities.
+                    <span className="font-semibold text-foreground">Save these details for next time</span>
+                    <span id="profile-save-note" className="block">
+                      Name, phone, email and this address. Never M-Pesa PINs.
                     </span>
                   </span>
                 </label>
@@ -1226,13 +1245,9 @@ function CheckoutForm() {
                   />
                   <span className="text-xs leading-relaxed text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                      <Navigation className="size-3.5 text-[var(--brand)]" aria-hidden /> Share my live location
-                    </span>{" "}
-                    with the delivery person so they can see and find you.
-                    <span className="block text-muted-foreground/80">
-                      Sharing stops automatically when the order is delivered, and you can turn it off from the
-                      tracking page.
+                      <Navigation className="size-3.5 text-[var(--brand)]" aria-hidden /> Share my live location with the rider
                     </span>
+                    <span className="block">Stops when the order is delivered; you can turn it off any time.</span>
                   </span>
                 </label>
                 )}
@@ -1245,8 +1260,8 @@ function CheckoutForm() {
                     className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
                   />
                   <span className="text-xs leading-relaxed text-muted-foreground">
-                    <span className="font-semibold text-foreground">Text me order updates</span> - accepted, rider on
-                    the way, delivered, or if the station cannot fulfil it.
+                    <span className="font-semibold text-foreground">Text me order updates</span>
+                    <span className="block">Accepted, on the way, delivered, or if there&apos;s a problem.</span>
                   </span>
                 </label>
               </div>
