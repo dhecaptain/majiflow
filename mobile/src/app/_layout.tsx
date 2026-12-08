@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { CartProvider } from "@/lib/cart";
 import { StationsProvider } from "@/lib/stations";
 import { colors } from "@/lib/theme";
 
@@ -17,11 +18,15 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider value={theme}>
           <StationsProvider>
-            <StatusBar style="dark" />
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="index" />
-              <Stack.Screen name="station/[slug]" />
-            </Stack>
+            <CartProvider>
+              <StatusBar style="dark" />
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Screen name="index" />
+                <Stack.Screen name="station/[slug]" />
+                <Stack.Screen name="checkout" />
+                <Stack.Screen name="order/[id]" options={{ gestureEnabled: true }} />
+              </Stack>
+            </CartProvider>
           </StationsProvider>
         </ThemeProvider>
       </SafeAreaProvider>
