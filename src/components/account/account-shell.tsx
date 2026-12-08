@@ -111,31 +111,6 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
 
         {/* Content column */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Phone: account sections as scrollable pills */}
-          <nav
-            aria-label="Account"
-            className="-mb-1 flex gap-2 overflow-x-auto px-4 pt-4 [scrollbar-width:none] sm:px-6 lg:hidden [&::-webkit-scrollbar]:hidden"
-          >
-            {NAV.map((item) => {
-              const active = isActive(pathname, item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "inline-flex h-10 shrink-0 items-center rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]",
-                    active
-                      ? "border-[var(--brand)] bg-[var(--brand)] text-white"
-                      : "border-border bg-white text-foreground hover:bg-brand-soft"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-
           <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
             <PageTransition>{children}</PageTransition>
           </main>

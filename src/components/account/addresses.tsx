@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { EmptyState, LoadingState } from "@/components/ui/feedback";
 import { useCustomer } from "@/components/order/customer-provider";
 import { useToast } from "@/components/ui/toast";
-import { ACCOUNT_PAGE, AccountError, AccountPageHeader, useAccountResource } from "@/components/account/account-ui";
+import { ACCOUNT_PAGE, AccountError, AccountPageHeader, PhoneBackLink, useAccountResource } from "@/components/account/account-ui";
 import { accountApi } from "@/lib/account-client";
 import type { SavedAddress } from "@/lib/account";
 import { CITIES, ESTATES } from "@/lib/constants";
@@ -246,6 +246,7 @@ export function AddressesPage() {
 
   return (
     <div className={ACCOUNT_PAGE}>
+      <PhoneBackLink />
       <AccountPageHeader
         eyebrow={
           <>

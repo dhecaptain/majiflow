@@ -67,42 +67,46 @@ export function FloatingCartBar() {
   }, [count]);
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          // Phones and tablets only: from lg the header's Cart button carries the
-          // count, and a bar here would sit over the footer and page content.
-          // The wrapper spans the width, so only the button takes clicks.
-          className="pointer-events-none fixed inset-x-0 bottom-[max(calc(var(--tabbar-h)+0.75rem),calc(0.75rem+env(safe-area-inset-bottom)))] z-40 px-4 lg:hidden"
-          initial={reduce ? { opacity: 1 } : { opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={reduce ? { opacity: 0 } : { opacity: 0, y: 24 }}
-          transition={reduce ? { duration: 0 } : (transition ?? { duration: 0.3 })}
-        >
-          <motion.button
-            key={bounceKey}
-            type="button"
-            onClick={openCart}
-            initial={reduce ? false : { scale: 1 }}
-            animate={reduce ? undefined : { scale: [1, 1.035, 1] }}
-            whileHover={reduce ? undefined : { scale: 1.01 }}
-            whileTap={reduce ? undefined : { scale: 0.99 }}
-            transition={reduce ? { duration: 0 } : { duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            aria-label={`View cart: ${count} ${count === 1 ? "item" : "items"}, ${formatKES(total)}`}
-            className="pointer-events-auto mx-auto flex h-14 w-full max-w-xl items-center gap-3 rounded-lg bg-[var(--brand)] px-4 text-left text-white shadow-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
+    <>
+      {/* Room for the bar (56px + 12px gap) at the end of the page, so it never covers the last thing on it. */}
+      {visible && <div aria-hidden className="h-[4.25rem] lg:hidden" />}
+      <AnimatePresence>
+        {visible && (
+          <motion.div
+            // Phones and tablets only: from lg the header's Cart button carries the
+            // count, and a bar here would sit over the footer and page content.
+            // The wrapper spans the width, so only the button takes clicks.
+            className="pointer-events-none fixed inset-x-0 bottom-[max(calc(var(--tabbar-h)+0.75rem),calc(0.75rem+env(safe-area-inset-bottom)))] z-40 px-4 lg:hidden"
+            initial={reduce ? { opacity: 1 } : { opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 24 }}
+            transition={reduce ? { duration: 0 } : (transition ?? { duration: 0.3 })}
           >
-            <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-white/20 px-1.5 text-sm font-extrabold">
-              {count}
-            </span>
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-base font-bold">
-              <ShoppingBag className="size-5 shrink-0" aria-hidden />
-              View cart
-            </span>
-            <span className="text-base font-extrabold">{formatKES(total)}</span>
-          </motion.button>
-        </motion.div>
-      )}
-    </AnimatePresence>
+            <motion.button
+              key={bounceKey}
+              type="button"
+              onClick={openCart}
+              initial={reduce ? false : { scale: 1 }}
+              animate={reduce ? undefined : { scale: [1, 1.035, 1] }}
+              whileHover={reduce ? undefined : { scale: 1.01 }}
+              whileTap={reduce ? undefined : { scale: 0.99 }}
+              transition={reduce ? { duration: 0 } : { duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              aria-label={`View cart: ${count} ${count === 1 ? "item" : "items"}, ${formatKES(total)}`}
+              className="pointer-events-auto mx-auto flex h-14 w-full max-w-xl items-center gap-3 rounded-lg bg-[var(--brand)] px-4 text-left text-white shadow-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
+            >
+              <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-white/20 px-1.5 text-sm font-extrabold">
+                {count}
+              </span>
+              <span className="flex min-w-0 flex-1 items-center gap-2 text-base font-bold">
+                <ShoppingBag className="size-5 shrink-0" aria-hidden />
+                View cart
+              </span>
+              <span className="text-base font-extrabold">{formatKES(total)}</span>
+            </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 

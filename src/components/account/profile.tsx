@@ -22,7 +22,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { useCustomer, type CustomerProfile } from "@/components/order/customer-provider";
 import { useToast } from "@/components/ui/toast";
 import { accountApi } from "@/lib/account-client";
-import { ACCOUNT_PAGE } from "@/components/account/account-ui";
+import { ACCOUNT_PAGE, PhoneBackLink } from "@/components/account/account-ui";
 import {
   captureLocationBestEffort,
   geolocationErrorMessage,
@@ -274,6 +274,7 @@ export function ProfilePage() {
 
   return (
     <div className={ACCOUNT_PAGE}>
+      <PhoneBackLink />
       {/* Hero */}
       <section className="relative overflow-hidden rounded-xl border border-border bg-white p-5 sm:p-6">
         <div className="relative flex flex-wrap items-start justify-between gap-5">
