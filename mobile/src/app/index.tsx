@@ -12,10 +12,12 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import MapView, { Marker, type Region } from "react-native-maps";
+import MapView, { type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AvailabilityBadge } from "@/components/availability-badge";
+import { PriceMarker, YouMarker } from "@/components/map-markers";
+import { DELIVERY_MAP_STYLE } from "@/lib/map-style";
 import type { Station } from "@/lib/api";
 import {
   deliversTo,
@@ -84,7 +86,9 @@ export default function HomeScreen() {
     }, [])
   );
 
-  const sheetHeight = Math.round(height * 0.46);
+  /** The list starts small so the map has room; tap the handle to see more. */
+  const [expanded, setExpanded] = useState(false);
+  const sheetHeight = Math.round(height * (selected ? 0.44 : expanded ? 0.6 : 0.36));
   const locating = locStatus === "checking" || locStatus === "locating";
 
   /**
@@ -145,26 +149,28 @@ export default function HomeScreen() {
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={KENYA}
-        showsUserLocation={Boolean(me)}
+        customMapStyle={DELIVERY_MAP_STYLE}
+        showsPointsOfInterests={false}
+        showsBuildings={false}
+        showsIndoors={false}
+        showsUserLocation={false}
         showsMyLocationButton={false}
+        showsCompass={false}
+        pitchEnabled={false}
         toolbarEnabled={false}
         mapPadding={{ top: insets.top + 70, right: 0, bottom: sheetHeight, left: 0 }}
         onPress={() => setSelected(null)}
       >
         {visible.map((s) => (
-          <Marker
+          <PriceMarker
             key={s.id}
-            identifier={s.id}
-            coordinate={{ latitude: s.lat, longitude: s.lng }}
-            title={s.name}
-            description={s.availability.label}
-            pinColor={s.availability.state === "open" ? colors.brand : colors.pinClosed}
-            onPress={(e) => {
-              e.stopPropagation();
-              focus(s);
-            }}
+            station={s}
+            price={startingPrice(s, category)}
+            selected={s.id === selected}
+            onPress={() => focus(s)}
           />
         ))}
+        {fix && <YouMarker lat={fix.lat} lng={fix.lng} />}
       </MapView>
 
       {/* Search */}
@@ -236,7 +242,15 @@ export default function HomeScreen() {
 
       {/* Sheet */}
       <View style={[styles.sheet, { height: sheetHeight, paddingBottom: insets.bottom }]}>
-        <View style={styles.handle} />
+        <Pressable
+          onPress={() => setExpanded((e) => !e)}
+          hitSlop={{ top: 10, bottom: 6 }}
+          style={styles.handleHit}
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? "Show more map" : "Show more stations"}
+        >
+          <View style={styles.handle} />
+        </Pressable>
 
         {selectedStation ? (
           <StationPreview station={selectedStation} me={me} onClose={() => setSelected(null)} />
@@ -532,15 +546,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -4 },
     elevation: 12,
   },
-  handle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    marginTop: space.sm,
-    marginBottom: space.md,
-  },
+  handleHit: { alignSelf: "stretch", alignItems: "center", paddingTop: space.sm, paddingBottom: space.md },
+  handle: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border },
   sheetHeader: { paddingHorizontal: space.lg, gap: 2 },
   chips: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md },
   chip: {
