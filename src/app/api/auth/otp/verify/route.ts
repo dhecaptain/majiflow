@@ -17,6 +17,8 @@ export const dynamic = "force-dynamic";
  *
  * A number that already has an account signs in; a new number creates the
  * account, which is why the name is only needed on the sign-up path.
+ * The mobile app sends `client: "app"` and gets the session token back to use
+ * as a bearer header; the website gets an httpOnly cookie and no token.
  */
 export async function POST(request: Request) {
   let body: unknown;
@@ -60,6 +62,11 @@ export async function POST(request: Request) {
     await verifyOtp(phone, code, purpose);
 
     const user = existing ? await authenticatePhone(phone) : await createPhoneAccount(name, phone);
+    // The app asks for the token itself; the website only ever gets a cookie.
+    if (data.client === "app") {
+      const token = await createSession(user.id, { cookie: false });
+      return Response.json({ user, token });
+    }
     await createSession(user.id);
     return Response.json({ user });
   } catch (error) {

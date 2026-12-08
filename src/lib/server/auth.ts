@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getDatabase } from "@/lib/server/db";
 import { sessions, users } from "@/lib/server/db/schema";
 import { normalizeKenyanPhone } from "@/lib/phone";
@@ -40,6 +40,26 @@ function publicUser(user: {
     phone: user.phone ?? null,
     role: user.role,
   };
+}
+
+/** Session tokens are 32 random bytes, hex-encoded. */
+const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+
+type SessionToken = { token: string; via: "cookie" | "bearer" };
+
+/**
+ * The session token this request carries. The website keeps it in an
+ * httpOnly cookie; the mobile app has no cookie jar it controls, so it sends
+ * the same token as `Authorization: Bearer <token>`. A browser cannot attach
+ * that header to a cross-site request without the user's script, so it adds
+ * no CSRF exposure.
+ */
+async function currentSessionToken(): Promise<SessionToken | null> {
+  const authorization = (await headers()).get("authorization");
+  const bearer = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (bearer) return TOKEN_PATTERN.test(bearer) ? { token: bearer, via: "bearer" } : null;
+  const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
+  return cookie ? { token: cookie, via: "cookie" } : null;
 }
 
 function hashToken(token: string) {
@@ -163,7 +183,12 @@ export async function authenticatePhone(phone: string) {
 
 const DISABLED_MESSAGE = "This account has been disabled. Contact MajiFlow support.";
 
-export async function createSession(userId: string) {
+/**
+ * Start a session for this user and return its token. The website gets it as
+ * a cookie; the app (`{ cookie: false }`) gets only the token, which it keeps
+ * in the phone's secure storage and sends back as a bearer header.
+ */
+export async function createSession(userId: string, options: { cookie?: boolean } = {}) {
   const token = randomBytes(32).toString("hex");
   const { db } = await getDatabase();
   await db.insert(sessions).values({
@@ -171,24 +196,26 @@ export async function createSession(userId: string) {
     tokenHash: hashToken(token),
     expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000),
   });
-  const store = await cookies();
-  store.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_DAYS * 86_400,
-  });
+  if (options.cookie !== false) {
+    const store = await cookies();
+    store.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: SESSION_DAYS * 86_400,
+    });
+  }
+  return token;
 }
 
 export async function logoutCurrentSession() {
-  const store = await cookies();
-  const token = store.get(SESSION_COOKIE)?.value;
-  if (token) {
+  const current = await currentSessionToken();
+  if (current) {
     const { db } = await getDatabase();
-    await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));
+    await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(current.token)));
   }
-  store.delete(SESSION_COOKIE);
+  if (current?.via !== "bearer") (await cookies()).delete(SESSION_COOKIE);
 }
 
 export async function authenticateUser(email: string, password: string) {
@@ -207,7 +234,7 @@ export async function authenticateUser(email: string, password: string) {
 }
 
 export async function getCurrentUser() {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const token = (await currentSessionToken())?.token;
   if (!token) return null;
   const { db } = await getDatabase();
   const [result] = await db.select({
@@ -231,13 +258,14 @@ export async function getCurrentUser() {
  * never logged out mid-order.
  *
  * The database row and the cookie move together, which keeps the row from
- * outliving the cookie that can reach it. Only route handlers and server
+ * outliving the cookie that can reach it. An app session has no cookie, so
+ * only its row moves. Only route handlers and server
  * actions may call this: they are the only places a cookie can be written.
  */
 export async function renewSession(): Promise<AuthenticatedUser | null> {
-  const store = await cookies();
-  const token = store.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
+  const current = await currentSessionToken();
+  if (!current) return null;
+  const { token } = current;
   const { db } = await getDatabase();
   const tokenHash = hashToken(token);
   const [row] = await db
@@ -257,7 +285,8 @@ export async function renewSession(): Promise<AuthenticatedUser | null> {
 
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await db.update(sessions).set({ expiresAt }).where(eq(sessions.id, row.id));
-  store.set(SESSION_COOKIE, token, {
+  if (current.via === "bearer") return publicUser(row.user);
+  (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
