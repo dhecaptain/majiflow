@@ -132,6 +132,7 @@ export function SiteHeader() {
         )}
 
         <nav aria-label="Main" className="hidden items-center gap-0.5 lg:flex">
+          {navLink("/app", "Map")}
           {navLink("/browse", "Stations")}
           {navLink("/how-it-works", "How it works", isHome ? undefined : "hidden xl:inline-flex")}
           {navLink("/account/orders", "Orders")}
