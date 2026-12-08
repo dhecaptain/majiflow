@@ -69,6 +69,8 @@ export interface PlaceOrderInput {
   totals: { subtotal: number; deliveryFee: number; deposit: number; total: number };
   fulfilment: Fulfilment;
   details: SavedDetails;
+  /** Town from the customer's location, when known. */
+  city?: string;
   pin: { lat: number; lng: number; accuracy?: number; at: string } | null;
   smsUpdates: boolean;
 }
@@ -112,6 +114,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         : {
             label: "Delivery",
             estate: details.estate.trim(),
+            city: input.city?.trim() || undefined,
             street: details.street.trim() || undefined,
             building: details.building.trim() || undefined,
             floor: details.floor.trim() || undefined,

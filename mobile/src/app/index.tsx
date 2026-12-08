@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as Location from "expo-location";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -19,8 +18,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AvailabilityBadge } from "@/components/availability-badge";
 import type { Station } from "@/lib/api";
 import {
+  deliversTo,
   distanceKm,
   formatDistance,
+  reachKm,
+  stationDistanceKm,
   formatKES,
   offersCategory,
   startingPrice,
@@ -29,6 +31,7 @@ import {
   type WaterCategoryId,
 } from "@/lib/format";
 import { useCart } from "@/lib/cart";
+import { useLocation } from "@/lib/location";
 import { ACTIVE, fetchOrder, rememberedOrders, rememberOrder, STATUS_TEXT, type RememberedOrder } from "@/lib/orders";
 import { useStations } from "@/lib/stations";
 import { colors, radius, space, type } from "@/lib/theme";
@@ -48,14 +51,13 @@ export default function HomeScreen() {
   const { height } = useWindowDimensions();
   const { status, stations, reload, ...rest } = useStations();
   const error = status === "error" && "error" in rest ? (rest.error as string) : null;
+  const { fix, place, status: locStatus, locate, openSettings } = useLocation();
+  const me: LatLng | null = useMemo(() => (fix ? { latitude: fix.lat, longitude: fix.lng } : null), [fix]);
 
   const mapRef = useRef<MapView>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<WaterCategoryId | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [me, setMe] = useState<LatLng | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locationNote, setLocationNote] = useState<string | null>(null);
 
   const cart = useCart();
   const [liveOrder, setLiveOrder] = useState<RememberedOrder | null>(null);
@@ -83,15 +85,22 @@ export default function HomeScreen() {
   );
 
   const sheetHeight = Math.round(height * 0.46);
+  const locating = locStatus === "checking" || locStatus === "locating";
 
-  const visible = useMemo(() => {
-    const list = stations.filter((s) => matches(s, query) && (!category || offersCategory(s, category)));
-    if (!me) return list;
-    return [...list].sort(
-      (a, b) =>
-        distanceKm(me, { latitude: a.lat, longitude: a.lng }) - distanceKm(me, { latitude: b.lat, longitude: b.lng })
-    );
-  }, [stations, query, category, me]);
+  /**
+   * Once we know where the customer is, only stations whose delivery area
+   * reaches them are offered, nearest first. Without a location every
+   * station shows, and checkout asks for the location before delivery.
+   */
+  const { visible, nearestOutOfRange } = useMemo(() => {
+    const matching = stations.filter((s) => matches(s, query) && (!category || offersCategory(s, category)));
+    if (!fix) return { visible: matching, nearestOutOfRange: null as Station | null };
+    const byDistance = [...matching].sort((a, b) => stationDistanceKm(a, fix) - stationDistanceKm(b, fix));
+    return {
+      visible: byDistance.filter((s) => deliversTo(s, fix)),
+      nearestOutOfRange: byDistance.find((s) => !deliversTo(s, fix)) ?? null,
+    };
+  }, [stations, query, category, fix]);
 
   const selectedStation = visible.find((s) => s.id === selected) ?? null;
 
@@ -100,40 +109,35 @@ export default function HomeScreen() {
     [insets.top, sheetHeight, liveOrder]
   );
 
-  // Frame every station that matches whenever the list changes.
+  // Frame the customer and the stations that deliver to them. Without a
+  // location yet, wait while we look; after that, frame what's listed.
   useEffect(() => {
-    if (visible.length === 0 || selected) return;
-    const coords = visible.map((s) => ({ latitude: s.lat, longitude: s.lng }));
-    if (me) coords.push(me);
-    const id = setTimeout(() => mapRef.current?.fitToCoordinates(coords, { edgePadding, animated: true }), 250);
+    if (selected || locating) return;
+    const id = setTimeout(() => {
+      if (me && visible.length === 0) {
+        mapRef.current?.animateToRegion({ ...me, latitudeDelta: 0.08, longitudeDelta: 0.08 }, 400);
+        return;
+      }
+      const coords = visible.map((s) => ({ latitude: s.lat, longitude: s.lng }));
+      if (me) coords.push(me);
+      if (coords.length) mapRef.current?.fitToCoordinates(coords, { edgePadding, animated: true });
+    }, 250);
     return () => clearTimeout(id);
-  }, [visible, me, edgePadding, selected]);
+  }, [visible, me, edgePadding, selected, locating]);
 
   const focus = useCallback((station: Station) => {
     setSelected(station.id);
     mapRef.current?.animateToRegion({ latitude: station.lat, longitude: station.lng, ...CLOSE_ZOOM }, 400);
   }, []);
 
-  const locate = useCallback(async () => {
-    setLocating(true);
-    setLocationNote(null);
-    try {
-      const { status: permission } = await Location.requestForegroundPermissionsAsync();
-      if (permission !== "granted") {
-        setLocationNote("Location is off. Search for your estate instead.");
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const here = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-      setMe(here);
-      setSelected(null);
-      mapRef.current?.animateToRegion({ ...here, latitudeDelta: 0.12, longitudeDelta: 0.12 }, 400);
-    } catch {
-      setLocationNote("Couldn't find you just now. Try again, or search for your estate.");
-    } finally {
-      setLocating(false);
-    }
-  }, []);
+  const recentre = useCallback(async () => {
+    setSelected(null);
+    const next = await locate();
+    if (next) mapRef.current?.animateToRegion({ latitude: next.lat, longitude: next.lng, latitudeDelta: 0.08, longitudeDelta: 0.08 }, 400);
+  }, [locate]);
+
+  const where = place ? place.estate || place.area || place.street || place.city : null;
+  const locationProblem = locStatus === "denied" || locStatus === "blocked" || locStatus === "error";
 
   return (
     <View style={styles.screen}>
@@ -173,12 +177,12 @@ export default function HomeScreen() {
               setQuery(text);
               setSelected(null);
             }}
-            placeholder="Search stations or estates"
+            placeholder={fix ? "Search stations near you" : "Search stations or estates"}
             placeholderTextColor={colors.muted}
             style={styles.searchInput}
             returnKeyType="search"
             autoCorrect={false}
-            accessibilityLabel="Search stations or estates"
+            accessibilityLabel="Search stations"
           />
           {query.length > 0 && (
             <Pressable onPress={() => setQuery("")} hitSlop={10} accessibilityLabel="Clear search">
@@ -222,10 +226,10 @@ export default function HomeScreen() {
 
       {/* Locate me */}
       <Pressable
-        onPress={locate}
+        onPress={recentre}
         style={[styles.locate, { bottom: sheetHeight + space.md }]}
         accessibilityRole="button"
-        accessibilityLabel="Show stations near me"
+        accessibilityLabel="Centre the map on me"
       >
         {locating ? <ActivityIndicator color={colors.brand} /> : <Ionicons name="locate" size={22} color={colors.brand} />}
       </Pressable>
@@ -240,10 +244,35 @@ export default function HomeScreen() {
           <>
             <View style={styles.sheetHeader}>
               <Text style={type.title}>Water to your door</Text>
-              <Text style={type.small}>
-                {me ? "Nearest stations first." : "Tap the target to see stations near you."}
-              </Text>
-              {locationNote && <Text style={[type.small, { color: colors.warning, marginTop: 4 }]}>{locationNote}</Text>}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                {fix && <Ionicons name="location" size={14} color={colors.brand} />}
+                <Text style={type.small} numberOfLines={1}>
+                  {fix
+                    ? where
+                      ? `Stations that deliver to ${where}`
+                      : "Stations that deliver to you"
+                    : locating
+                      ? "Finding you…"
+                      : "Turn on location to see stations that deliver to you."}
+                </Text>
+              </View>
+              {locationProblem && !fix && (
+                <Pressable
+                  onPress={locStatus === "blocked" ? openSettings : recentre}
+                  style={styles.locationPrompt}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="navigate" size={16} color={colors.brand} />
+                  <Text style={[type.bodyStrong, { color: colors.brand, flex: 1 }]}>
+                    {locStatus === "blocked"
+                      ? "Allow location in Settings"
+                      : locStatus === "error"
+                        ? "Couldn't find you. Try again"
+                        : "Use my location"}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.brand} />
+                </Pressable>
+              )}
             </View>
 
             <ScrollView
@@ -287,12 +316,24 @@ export default function HomeScreen() {
                 contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
                 ItemSeparatorComponent={() => <View style={styles.separator} />}
                 ListEmptyComponent={
-                  <View style={styles.center}>
-                    <Text style={type.bodyStrong}>No stations match</Text>
-                    <Text style={[type.small, { marginTop: 4, textAlign: "center" }]}>
-                      Try another estate, or clear the filter.
-                    </Text>
-                  </View>
+                  fix && !query && !category ? (
+                    <View style={styles.center}>
+                      <Ionicons name="water-outline" size={28} color={colors.muted} />
+                      <Text style={[type.bodyStrong, { marginTop: space.sm }]}>No station delivers here yet</Text>
+                      <Text style={[type.small, { marginTop: 4, textAlign: "center" }]}>
+                        {nearestOutOfRange
+                          ? `The nearest, ${nearestOutOfRange.name}, is ${formatDistance(stationDistanceKm(nearestOutOfRange, fix))} away and delivers within ${reachKm(nearestOutOfRange)} km.`
+                          : "We're adding stations across Kenya."}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.center}>
+                      <Text style={type.bodyStrong}>No stations match</Text>
+                      <Text style={[type.small, { marginTop: 4, textAlign: "center" }]}>
+                        {fix ? "None of the stations near you match. Clear the search or filter." : "Try another estate, or clear the filter."}
+                      </Text>
+                    </View>
+                  )
                 }
                 renderItem={({ item }) => (
                   <StationRow
@@ -515,6 +556,15 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, fontWeight: "700", color: colors.ink },
   chipTextActive: { color: "#fff" },
   center: { alignItems: "center", justifyContent: "center", padding: space.xl },
+  locationPrompt: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    marginTop: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandSoft,
+  },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md },
   rowIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },

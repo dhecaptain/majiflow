@@ -13,6 +13,8 @@ import { getBusinessOrderBlockReason } from "@/lib/business-hours";
 import { computeCartTotals } from "@/lib/pricing";
 import { businesses } from "@/lib/data/businesses";
 import { normalizeKenyanPhone } from "@/lib/phone";
+import { haversineMeters } from "@/lib/geo";
+import { deliveryRadiusKm } from "@/lib/station-discovery";
 import { documentStore } from "@/lib/server/doc-store";
 import { onlinePaymentAvailable } from "@/lib/server/payment-mode";
 import { orders as ordersTable } from "@/lib/server/db/schema";
@@ -102,6 +104,9 @@ interface ValidationResult {
  * `getOrderableStation`); null means it cannot take orders. Without it the
  * seeded demo catalog is used, which only tests rely on.
  */
+/** Allowance for GPS drift at the edge of a station's delivery area. */
+export const DELIVERY_AREA_SLACK_KM = 0.5;
+
 export function validateOrder(input: unknown, station?: Business | null): ValidationResult {
   if (typeof input !== "object" || input === null) {
     return { errors: { _form: "Missing order payload." } };
@@ -323,6 +328,17 @@ export function validateOrder(input: unknown, station?: Business | null): Valida
             ? a.locationAt
             : undefined,
       };
+    }
+  }
+
+  // A pinned delivery point must be inside the station's delivery area, so a
+  // customer in Nairobi can't order from a station in Mombasa. Typed-only
+  // addresses have no point to check; the station confirms those itself.
+  if (fulfilment === "delivery" && business && address?.lat !== undefined && address.lng !== undefined) {
+    const distanceKm = haversineMeters({ lat: address.lat, lng: address.lng }, business) / 1000;
+    const reachKm = deliveryRadiusKm(business);
+    if (distanceKm > reachKm + DELIVERY_AREA_SLACK_KM) {
+      errors.deliveryArea = `${business.name} doesn't deliver to your location: it's about ${Math.round(distanceKm)} km away and delivers within ${reachKm} km. Choose a station near you.`;
     }
   }
 

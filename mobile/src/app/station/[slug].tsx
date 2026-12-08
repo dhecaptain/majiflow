@@ -9,7 +9,8 @@ import { AvailabilityBadge } from "@/components/availability-badge";
 import { Stepper } from "@/components/stepper";
 import type { Product, Station } from "@/lib/api";
 import { useCart } from "@/lib/cart";
-import { formatKES, productInCategory, WATER_CATEGORIES } from "@/lib/format";
+import { deliversTo, formatDistance, formatKES, productInCategory, reachKm, stationDistanceKm, WATER_CATEGORIES } from "@/lib/format";
+import { useLocation } from "@/lib/location";
 import { useStations } from "@/lib/stations";
 import { colors, radius, space, type } from "@/lib/theme";
 
@@ -18,6 +19,7 @@ export default function StationScreen() {
   const insets = useSafeAreaInsets();
   const { bySlug, status } = useStations();
   const cart = useCart();
+  const { fix } = useLocation();
   const station = bySlug(slug);
   const [choosing, setChoosing] = useState<Product | null>(null);
 
@@ -76,7 +78,10 @@ export default function StationScreen() {
     );
   }
 
+  // Out of reach when we know where the customer is and the delivery area doesn't cover it.
+  const outOfReach = fix !== null && !deliversTo(station, fix);
   const open = station.availability.state === "open";
+  const orderable = open && !outOfReach;
   const cartHere = cart.stationId === station.id && cart.count > 0;
   const totals = cart.totalsFor("delivery");
 
@@ -114,7 +119,15 @@ export default function StationScreen() {
             </Text>
           )}
           <Text style={[type.small, { marginTop: space.sm }]}>Delivers to {station.estates.join(", ")}</Text>
-          {!open && (
+          {outOfReach && fix && (
+            <View style={[styles.notice, { backgroundColor: colors.dangerSoft }]}>
+              <Text style={[type.small, { color: colors.ink }]}>
+                <Text style={{ fontWeight: "800" }}>Doesn&apos;t deliver to you. </Text>
+                {station.name} is {formatDistance(stationDistanceKm(station, fix))} away and delivers within {reachKm(station)} km. You can look at the menu, but order from a station near you.
+              </Text>
+            </View>
+          )}
+          {!open && !outOfReach && (
             <View style={styles.notice}>
               <Text style={[type.small, { color: colors.ink }]}>
                 {station.availability.state === "closed"
@@ -141,7 +154,7 @@ export default function StationScreen() {
                     key={p.id}
                     product={p}
                     last={i === section.products.length - 1}
-                    orderable={open}
+                    orderable={orderable}
                     inCart={inCart}
                     onAdd={() => (p.options.length ? setChoosing(p) : addOne(station, p.id, null))}
                     onChange={(q) => cart.setQuantity(p.id, null, q)}

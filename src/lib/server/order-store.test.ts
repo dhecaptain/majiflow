@@ -66,6 +66,29 @@ function validPayload(overrides: Record<string, unknown> = {}) {
 }
 
 describe("validateOrder", () => {
+  // BioWater is at Kasarani (-1.2305, 36.895) and delivers within 8 km.
+  it("refuses a pinned delivery outside the station's delivery area", () => {
+    const mombasa = { label: "Home", estate: "Nyali", phone: "0712345678", lat: -4.03, lng: 39.71 };
+    const { order, errors } = validateOrder(validPayload({ address: mombasa }));
+    expect(order).toBeUndefined();
+    expect(errors?.deliveryArea).toMatch(/doesn't deliver to your location/);
+  });
+
+  it("accepts a pinned delivery inside the delivery area", () => {
+    const roysambu = { label: "Home", estate: "Roysambu", phone: "0712345678", lat: -1.2195, lng: 36.886 };
+    const { order, errors } = validateOrder(validPayload({ address: roysambu }));
+    expect(errors).toBeUndefined();
+    expect(order?.address.lat).toBe(-1.2195);
+  });
+
+  it("does not apply the delivery area to pick-up orders", () => {
+    const mombasa = { label: "Home", estate: "Nyali", phone: "0712345678", lat: -4.03, lng: 39.71 };
+    const { errors } = validateOrder(
+      validPayload({ fulfilment: "pickup", address: mombasa, deliveryFee: 0, total: 700 })
+    );
+    expect(errors?.deliveryArea).toBeUndefined();
+  });
+
   it("accepts a well-formed order", () => {
     const { order, errors } = validateOrder(validPayload());
     expect(errors).toBeUndefined();
@@ -328,12 +351,13 @@ describe("validateOrder - fulfilment", () => {
   it("accepts a delivery order pinned on the map without an area name", () => {
     const { order, errors } = validateOrder(
       validPayload({
-        address: { label: "Map pin", phone: "0712345678", lat: -1.2833, lng: 36.8167 },
+        // Roysambu: inside BioWater's 8 km delivery area.
+        address: { label: "Map pin", phone: "0712345678", lat: -1.2195, lng: 36.886 },
       })
     );
     expect(errors).toBeUndefined();
     expect(order?.address.estate).toBe("Pinned location");
-    expect(order?.address.lat).toBe(-1.2833);
+    expect(order?.address.lat).toBe(-1.2195);
   });
 
   it("accepts a free-text area name for delivery", () => {
