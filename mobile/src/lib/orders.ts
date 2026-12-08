@@ -3,6 +3,7 @@ import { randomUUID } from "expo-crypto";
 import { API_URL } from "@/lib/api";
 import type { ResolvedLine } from "@/lib/cart";
 import type { Fulfilment } from "@/lib/pricing";
+import { authHeaders } from "@/lib/session";
 import { KEYS, readJSON, writeJSON } from "@/lib/storage";
 
 export type OrderStatus =
@@ -129,7 +130,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   try {
     res = await fetch(`${API_URL}/api/orders`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      // Signed in, the order lands in the customer's account.
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...authHeaders() },
       body: JSON.stringify(body),
     });
   } catch {
@@ -149,12 +151,56 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Order | null> {
   const res = await fetch(`${API_URL}/api/orders/${encodeURIComponent(id)}`, {
     signal,
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...authHeaders() },
   });
   if (res.status === 404) return null;
   const json = (await res.json().catch(() => null)) as { order?: Order } | null;
   if (!res.ok || !json?.order) throw new Error("Couldn't load the order.");
   return json.order;
+}
+
+/* ---- the signed-in customer's account ---- */
+
+export type AccountOrders = { ok: true; orders: Order[] } | { ok: false; status: number };
+
+/** Orders in the signed-in customer's account, newest first. */
+export async function fetchAccountOrders(signal?: AbortSignal): Promise<AccountOrders> {
+  try {
+    const res = await fetch(`${API_URL}/api/account/orders?filter=all`, {
+      signal,
+      headers: { Accept: "application/json", ...authHeaders() },
+    });
+    const json = (await res.json().catch(() => null)) as { orders?: Order[] } | null;
+    if (!res.ok || !json?.orders) return { ok: false, status: res.status };
+    return { ok: true, orders: json.orders };
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    return { ok: false, status: 0 };
+  }
+}
+
+/** The server takes at most this many ids per claim. */
+const CLAIM_BATCH = 20;
+
+/**
+ * Move the guest orders placed on this phone into the account. The server
+ * only moves orders placed with the account's own number that nobody owns
+ * yet, so sending every remembered id is safe.
+ */
+export async function claimRememberedOrders(): Promise<number> {
+  const ids = (await rememberedOrders()).map((o) => o.id).slice(0, CLAIM_BATCH);
+  if (!ids.length) return 0;
+  try {
+    const res = await fetch(`${API_URL}/api/account/orders/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...authHeaders() },
+      body: JSON.stringify({ orderIds: ids }),
+    });
+    const json = (await res.json().catch(() => null)) as { claimed?: string[] } | null;
+    return json?.claimed?.length ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /* ---- remembered on this phone ---- */

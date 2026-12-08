@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { CartProvider } from "@/lib/cart";
 import { LocationProvider } from "@/lib/location";
+import { SessionProvider } from "@/lib/session";
 import { StationsProvider } from "@/lib/stations";
 import { colors } from "@/lib/theme";
 
@@ -18,6 +19,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider value={theme}>
+          <SessionProvider>
           <StationsProvider>
             <LocationProvider>
             <CartProvider>
@@ -27,10 +29,13 @@ export default function RootLayout() {
                 <Stack.Screen name="station/[slug]" />
                 <Stack.Screen name="checkout" />
                 <Stack.Screen name="order/[id]" options={{ gestureEnabled: true }} />
+                <Stack.Screen name="account" />
+                <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
               </Stack>
             </CartProvider>
             </LocationProvider>
           </StationsProvider>
+          </SessionProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

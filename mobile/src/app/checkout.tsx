@@ -30,6 +30,7 @@ import {
   type SavedDetails,
 } from "@/lib/orders";
 import type { Fulfilment } from "@/lib/pricing";
+import { useSession } from "@/lib/session";
 import { useStations } from "@/lib/stations";
 import { colors, radius, space, type } from "@/lib/theme";
 
@@ -68,9 +69,20 @@ export default function CheckoutScreen() {
   const attemptId = useRef(newAttemptId());
   const scroll = useRef<ScrollViewInstance>(null);
 
+  const { user } = useSession();
   useEffect(() => {
-    savedDetails().then((saved) => saved && setDetails({ ...EMPTY, ...saved }));
-  }, []);
+    savedDetails().then((saved) =>
+      // Saved details win; a signed-in customer's name and number fill the gaps.
+      setDetails((d) => {
+        const next = saved ? { ...EMPTY, ...saved } : d;
+        return {
+          ...next,
+          name: next.name || user?.name || "",
+          phone: next.phone || user?.phone || "",
+        };
+      })
+    );
+  }, [user]);
 
   const set = (key: keyof SavedDetails) => (value: string) => {
     setDetails((d) => ({ ...d, [key]: value }));

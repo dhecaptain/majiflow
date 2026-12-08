@@ -33,6 +33,7 @@ import {
   type WaterCategoryId,
 } from "@/lib/format";
 import { useCart } from "@/lib/cart";
+import { useSession } from "@/lib/session";
 import { useLocation } from "@/lib/location";
 import { ACTIVE, fetchOrder, rememberedOrders, rememberOrder, STATUS_TEXT, type RememberedOrder } from "@/lib/orders";
 import { useStations } from "@/lib/stations";
@@ -62,6 +63,7 @@ export default function HomeScreen() {
   const [selected, setSelected] = useState<string | null>(null);
 
   const cart = useCart();
+  const { user } = useSession();
   const [liveOrder, setLiveOrder] = useState<RememberedOrder | null>(null);
 
   // The latest order placed from this phone that is still moving.
@@ -196,6 +198,20 @@ export default function HomeScreen() {
             </Pressable>
           )}
         </View>
+        <Pressable
+          onPress={() => router.push("/account")}
+          style={styles.cartButton}
+          accessibilityRole="button"
+          accessibilityLabel={user ? `Account, ${user.name}` : "Account and sign in"}
+        >
+          {user ? (
+            <View style={styles.accountInitial}>
+              <Text style={styles.accountInitialText}>{user.name.trim()[0]?.toUpperCase() ?? "?"}</Text>
+            </View>
+          ) : (
+            <Ionicons name="person" size={22} color={colors.brand} />
+          )}
+        </Pressable>
         {cart.count > 0 && (
           <Pressable
             onPress={() => router.push("/checkout")}
@@ -484,6 +500,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   cartBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  accountInitial: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  accountInitialText: { color: "#fff", fontSize: 15, fontWeight: "800" },
   liveOrder: {
     position: "absolute",
     left: space.lg,
