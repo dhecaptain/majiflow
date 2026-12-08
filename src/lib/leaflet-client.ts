@@ -45,6 +45,15 @@ const ESRI_ATTRIBUTION =
 export type TileTheme = "streets" | "satellite";
 
 /**
+ * Tile requests always carry the site's origin as the referrer. The tracking
+ * and rider pages set `referrer: no-referrer` so their private tokens never
+ * leak, but OSM's tile servers answer referrer-less requests with "Access
+ * blocked" tiles, and a referrer-restricted ArcGIS key rejects them too.
+ * "origin" sends only https://<site>/, never the path with the token.
+ */
+const TILE_REFERRER_POLICY = "origin" as const;
+
+/**
  * Full-colour OSM streets. The `mf-vivid-tiles` filter lifts OSM's pastel
  * palette a little so parks, water and main roads read at a glance.
  */
@@ -52,6 +61,7 @@ function streetsLayer(L: LeafletNS) {
   return L.tileLayer(OSM_TILES, {
     maxZoom: 19,
     className: "mf-vivid-tiles",
+    referrerPolicy: TILE_REFERRER_POLICY,
     attribution: OSM_ATTRIBUTION,
   });
 }
@@ -64,12 +74,14 @@ function satelliteLayer(L: LeafletNS) {
       maxZoom: 19,
       maxNativeZoom: 19,
       attribution: ESRI_ATTRIBUTION,
+      referrerPolicy: TILE_REFERRER_POLICY,
     }),
     // The static labels service serves 512px tiles.
     L.tileLayer(`${ESRI_LABELS}?token=${token}`, {
       maxZoom: 19,
       tileSize: 512,
       zoomOffset: -1,
+      referrerPolicy: TILE_REFERRER_POLICY,
     }),
   ]);
 }
