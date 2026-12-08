@@ -10,8 +10,10 @@ import {
   fetchAccountOrders,
   rememberedOrders,
   STATUS_TEXT,
+  type Order,
   type OrderStatus,
 } from "@/lib/orders";
+import { useReorder } from "@/lib/reorder";
 import { useSession } from "@/lib/session";
 import { colors, radius, space, type } from "@/lib/theme";
 
@@ -35,17 +37,22 @@ export default function AccountScreen() {
   const [orders, setOrders] = useState<Row[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  /** The latest delivered order, offered as "Order again". */
+  const [again, setAgain] = useState<Order | null>(null);
+  const reorder = useReorder();
 
   const load = useCallback(async () => {
     const local = await rememberedOrders();
     if (!signedIn) {
       setOrders(local);
+      setAgain(null);
       setNote(null);
       return;
     }
     const result = await fetchAccountOrders();
     if (result.ok) {
       setOrders(result.orders);
+      setAgain(result.orders.find((o) => o.status === "delivered" && o.items.length > 0) ?? null);
       setNote(null);
       return;
     }
@@ -117,6 +124,19 @@ export default function AccountScreen() {
             </Text>
             <Pressable onPress={() => router.push("/sign-in")} style={styles.button} accessibilityRole="button">
               <Text style={styles.buttonText}>Sign in with phone</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {again && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Order again</Text>
+            <Text style={type.heading}>{again.businessName}</Text>
+            <Text style={[type.small, { marginTop: 2 }]} numberOfLines={2}>
+              {again.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}
+            </Text>
+            <Pressable onPress={() => reorder(again)} style={styles.button} accessibilityRole="button">
+              <Text style={styles.buttonText}>Order again</Text>
             </Pressable>
           </View>
         )}
