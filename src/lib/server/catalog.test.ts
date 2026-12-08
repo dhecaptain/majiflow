@@ -64,6 +64,21 @@ describe("station catalog", () => {
     expect(slugs).toContain("bio-water-kasarani");
   });
 
+  it("keeps only the named demo stations open all day when asked", async () => {
+    vi.stubEnv("MF_DEMO_STATIONS", "1");
+    vi.stubEnv("MF_DEMO_OPEN_ALL_DAY", "bio-water-kasarani, kisumu-pure");
+    const { listStations, getOrderableStation } = await catalog();
+    const stations = await listStations();
+    const bio = stations.find((s) => s.slug === "bio-water-kasarani")!;
+    const real = stations.find((s) => s.slug === "kisumu-pure")!;
+    const other = stations.find((s) => s.slug === "truflow-nyali")!;
+    expect(bio.openingHours?.sunday).toEqual({ open: "00:00", close: "23:59" });
+    // A real (database) station's hours are never overridden.
+    expect(real.openingHours).toEqual(realStation.openingHours);
+    expect(other.openingHours).toEqual(demoStations.find((s) => s.slug === "truflow-nyali")!.openingHours);
+    expect((await getOrderableStation(bio.id))?.openingHours?.monday).toEqual({ open: "00:00", close: "23:59" });
+  });
+
   it("hides a published station with nothing to sell", async () => {
     vi.stubEnv("NODE_ENV", "production");
     products.list = [];
