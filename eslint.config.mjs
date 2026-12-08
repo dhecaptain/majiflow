@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Nested git worktrees hold full copies of the project:
     ".kilo/**",
+    // The Expo app has its own lint setup (run `npx expo lint` in mobile/):
+    "mobile/**",
   ]),
 ]);
 

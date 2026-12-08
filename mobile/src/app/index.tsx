@@ -1,0 +1,428 @@
+import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
+import { router } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import MapView, { Marker, type Region } from "react-native-maps";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { AvailabilityBadge } from "@/components/availability-badge";
+import type { Station } from "@/lib/api";
+import {
+  distanceKm,
+  formatDistance,
+  formatKES,
+  offersCategory,
+  startingPrice,
+  WATER_CATEGORIES,
+  type LatLng,
+  type WaterCategoryId,
+} from "@/lib/format";
+import { useStations } from "@/lib/stations";
+import { colors, radius, space, type } from "@/lib/theme";
+
+/** Kenya, roughly: where the map starts before stations load. */
+const KENYA: Region = { latitude: -0.6, longitude: 37.6, latitudeDelta: 7, longitudeDelta: 7 };
+const CLOSE_ZOOM = { latitudeDelta: 0.06, longitudeDelta: 0.06 };
+
+function matches(station: Station, query: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [station.name, station.city, ...station.estates].some((v) => v.toLowerCase().includes(q));
+}
+
+export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const { status, stations, reload, ...rest } = useStations();
+  const error = status === "error" && "error" in rest ? (rest.error as string) : null;
+
+  const mapRef = useRef<MapView>(null);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<WaterCategoryId | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [me, setMe] = useState<LatLng | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
+
+  const sheetHeight = Math.round(height * 0.46);
+
+  const visible = useMemo(() => {
+    const list = stations.filter((s) => matches(s, query) && (!category || offersCategory(s, category)));
+    if (!me) return list;
+    return [...list].sort(
+      (a, b) =>
+        distanceKm(me, { latitude: a.lat, longitude: a.lng }) - distanceKm(me, { latitude: b.lat, longitude: b.lng })
+    );
+  }, [stations, query, category, me]);
+
+  const selectedStation = visible.find((s) => s.id === selected) ?? null;
+
+  const edgePadding = useMemo(
+    () => ({ top: insets.top + 90, right: 40, bottom: sheetHeight + 30, left: 40 }),
+    [insets.top, sheetHeight]
+  );
+
+  // Frame every station that matches whenever the list changes.
+  useEffect(() => {
+    if (visible.length === 0 || selected) return;
+    const coords = visible.map((s) => ({ latitude: s.lat, longitude: s.lng }));
+    if (me) coords.push(me);
+    const id = setTimeout(() => mapRef.current?.fitToCoordinates(coords, { edgePadding, animated: true }), 250);
+    return () => clearTimeout(id);
+  }, [visible, me, edgePadding, selected]);
+
+  const focus = useCallback((station: Station) => {
+    setSelected(station.id);
+    mapRef.current?.animateToRegion({ latitude: station.lat, longitude: station.lng, ...CLOSE_ZOOM }, 400);
+  }, []);
+
+  const locate = useCallback(async () => {
+    setLocating(true);
+    setLocationNote(null);
+    try {
+      const { status: permission } = await Location.requestForegroundPermissionsAsync();
+      if (permission !== "granted") {
+        setLocationNote("Location is off. Search for your estate instead.");
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const here = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+      setMe(here);
+      setSelected(null);
+      mapRef.current?.animateToRegion({ ...here, latitudeDelta: 0.12, longitudeDelta: 0.12 }, 400);
+    } catch {
+      setLocationNote("Couldn't find you just now. Try again, or search for your estate.");
+    } finally {
+      setLocating(false);
+    }
+  }, []);
+
+  return (
+    <View style={styles.screen}>
+      <MapView
+        ref={mapRef}
+        style={StyleSheet.absoluteFill}
+        initialRegion={KENYA}
+        showsUserLocation={Boolean(me)}
+        showsMyLocationButton={false}
+        toolbarEnabled={false}
+        mapPadding={{ top: insets.top + 70, right: 0, bottom: sheetHeight, left: 0 }}
+        onPress={() => setSelected(null)}
+      >
+        {visible.map((s) => (
+          <Marker
+            key={s.id}
+            identifier={s.id}
+            coordinate={{ latitude: s.lat, longitude: s.lng }}
+            title={s.name}
+            description={s.availability.label}
+            pinColor={s.availability.state === "open" ? colors.brand : colors.pinClosed}
+            onPress={(e) => {
+              e.stopPropagation();
+              focus(s);
+            }}
+          />
+        ))}
+      </MapView>
+
+      {/* Search */}
+      <View style={[styles.searchWrap, { top: insets.top + space.sm }]}>
+        <View style={styles.search}>
+          <Ionicons name="search" size={18} color={colors.muted} />
+          <TextInput
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text);
+              setSelected(null);
+            }}
+            placeholder="Search stations or estates"
+            placeholderTextColor={colors.muted}
+            style={styles.searchInput}
+            returnKeyType="search"
+            autoCorrect={false}
+            accessibilityLabel="Search stations or estates"
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery("")} hitSlop={10} accessibilityLabel="Clear search">
+              <Ionicons name="close-circle" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {/* Locate me */}
+      <Pressable
+        onPress={locate}
+        style={[styles.locate, { bottom: sheetHeight + space.md }]}
+        accessibilityRole="button"
+        accessibilityLabel="Show stations near me"
+      >
+        {locating ? <ActivityIndicator color={colors.brand} /> : <Ionicons name="locate" size={22} color={colors.brand} />}
+      </Pressable>
+
+      {/* Sheet */}
+      <View style={[styles.sheet, { height: sheetHeight, paddingBottom: insets.bottom }]}>
+        <View style={styles.handle} />
+
+        {selectedStation ? (
+          <StationPreview station={selectedStation} me={me} onClose={() => setSelected(null)} />
+        ) : (
+          <>
+            <View style={styles.sheetHeader}>
+              <Text style={type.title}>Water to your door</Text>
+              <Text style={type.small}>
+                {me ? "Nearest stations first." : "Tap the target to see stations near you."}
+              </Text>
+              {locationNote && <Text style={[type.small, { color: colors.warning, marginTop: 4 }]}>{locationNote}</Text>}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
+              style={{ flexGrow: 0 }}
+            >
+              {WATER_CATEGORIES.map((c) => {
+                const active = category === c.id;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => setCategory(active ? null : c.id)}
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {status === "loading" && stations.length === 0 ? (
+              <View style={styles.center}>
+                <ActivityIndicator color={colors.brand} />
+                <Text style={[type.small, { marginTop: space.sm }]}>Finding stations…</Text>
+              </View>
+            ) : error && stations.length === 0 ? (
+              <View style={styles.center}>
+                <Text style={[type.bodyStrong, { textAlign: "center" }]}>{error}</Text>
+                <Pressable onPress={reload} style={[styles.button, { marginTop: space.md }]}>
+                  <Text style={styles.buttonText}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <FlatList
+                data={visible}
+                keyExtractor={(s) => s.id}
+                contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
+                ItemSeparatorComponent={() => <View style={styles.separator} />}
+                ListEmptyComponent={
+                  <View style={styles.center}>
+                    <Text style={type.bodyStrong}>No stations match</Text>
+                    <Text style={[type.small, { marginTop: 4, textAlign: "center" }]}>
+                      Try another estate, or clear the filter.
+                    </Text>
+                  </View>
+                }
+                renderItem={({ item }) => (
+                  <StationRow
+                    station={item}
+                    me={me}
+                    category={category}
+                    onPress={() => router.push({ pathname: "/station/[slug]", params: { slug: item.slug } })}
+                    onLongPress={() => focus(item)}
+                  />
+                )}
+              />
+            )}
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function StationRow({
+  station,
+  me,
+  category,
+  onPress,
+  onLongPress,
+}: {
+  station: Station;
+  me: LatLng | null;
+  category: WaterCategoryId | null;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const from = startingPrice(station, category);
+  const distance = me ? formatDistance(distanceKm(me, { latitude: station.lat, longitude: station.lng })) : null;
+  return (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
+      accessibilityRole="button"
+      accessibilityHint="Opens the station's menu"
+    >
+      <View style={[styles.rowIcon, { backgroundColor: colors.brandSoft }]}>
+        <Ionicons name="water" size={20} color={colors.brand} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={styles.rowTop}>
+          <Text style={[type.bodyStrong, { flexShrink: 1 }]} numberOfLines={1}>
+            {station.name}
+          </Text>
+          <AvailabilityBadge availability={station.availability} />
+        </View>
+        <Text style={type.small} numberOfLines={1}>
+          {[distance, `~${station.avgDeliveryMinutes} min`, station.deliveryFee ? `${formatKES(station.deliveryFee)} delivery` : "Free delivery"]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+        {from !== null && (
+          <Text style={[type.small, { color: colors.ink, fontWeight: "700" }]}>From {formatKES(from)}</Text>
+        )}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+function StationPreview({ station, me, onClose }: { station: Station; me: LatLng | null; onClose: () => void }) {
+  const from = startingPrice(station);
+  const distance = me ? formatDistance(distanceKm(me, { latitude: station.lat, longitude: station.lng })) : null;
+  return (
+    <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
+      <View style={styles.rowTop}>
+        <Text style={[type.title, { flexShrink: 1 }]} numberOfLines={2}>
+          {station.name}
+        </Text>
+        <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Back to the list">
+          <Ionicons name="close" size={24} color={colors.muted} />
+        </Pressable>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
+        <AvailabilityBadge availability={station.availability} />
+        <Text style={type.small}>{station.availability.label}</Text>
+      </View>
+      <Text style={type.small}>
+        {[
+          station.reviewCount > 0 ? `★ ${station.rating.toFixed(1)} (${station.reviewCount})` : null,
+          distance,
+          `~${station.avgDeliveryMinutes} min`,
+          station.deliveryFee ? `${formatKES(station.deliveryFee)} delivery` : "Free delivery",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </Text>
+      <Text style={type.small} numberOfLines={2}>
+        Delivers to {station.estates.join(", ")}
+      </Text>
+      <Pressable
+        onPress={() => router.push({ pathname: "/station/[slug]", params: { slug: station.slug } })}
+        style={styles.button}
+        accessibilityRole="button"
+      >
+        <Text style={styles.buttonText}>See menu{from !== null ? ` · from ${formatKES(from)}` : ""}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.surface3 },
+  searchWrap: { position: "absolute", left: space.lg, right: space.lg },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    height: 50,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  searchInput: { flex: 1, fontSize: 16, color: colors.ink, paddingVertical: 0 },
+  locate: {
+    position: "absolute",
+    right: space.lg,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  sheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 12,
+  },
+  handle: {
+    alignSelf: "center",
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    marginTop: space.sm,
+    marginBottom: space.md,
+  },
+  sheetHeader: { paddingHorizontal: space.lg, gap: 2 },
+  chips: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md },
+  chip: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+  },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { fontSize: 14, fontWeight: "700", color: colors.ink },
+  chipTextActive: { color: "#fff" },
+  center: { alignItems: "center", justifyContent: "center", padding: space.xl },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md },
+  rowIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 52 },
+  button: {
+    height: 52,
+    borderRadius: radius.md,
+    backgroundColor: colors.brand,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: space.xl,
+  },
+  buttonText: { color: "#fff", fontSize: 16, fontWeight: "800" },
+});
