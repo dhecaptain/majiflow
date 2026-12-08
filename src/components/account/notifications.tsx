@@ -7,7 +7,7 @@ import { EmptyState, LoadingState } from "@/components/ui/feedback";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
-import { ACCOUNT_PAGE, AccountError, AccountPageHeader, useAccountResource } from "@/components/account/account-ui";
+import { ACCOUNT_PAGE, AccountError, AccountPageHeader, PhoneBackLink, useAccountResource } from "@/components/account/account-ui";
 import { accountApi } from "@/lib/account-client";
 import type { CustomerPreferences } from "@/lib/account";
 import { formatKES, formatRelativeTime } from "@/lib/format";
@@ -119,6 +119,7 @@ export function NotificationsPage() {
 
   return (
     <div className={ACCOUNT_PAGE}>
+      <PhoneBackLink />
       <AccountPageHeader
         title="Notifications"
         description="Status updates on every order you have placed."

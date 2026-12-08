@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { LogOut, RefreshCcw } from "lucide-react";
+import { ChevronLeft, LogOut, RefreshCcw } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/feedback";
 import { useCart } from "@/components/order/cart-provider";
@@ -106,6 +106,21 @@ export function AccountPageHeader({
       </div>
       {action}
     </div>
+  );
+}
+
+/**
+ * Phones have no account sidebar: the overview lists the sections, so each
+ * section page leads back to it. Desktop keeps the sidebar and hides this.
+ */
+export function PhoneBackLink({ href = "/account", label = "Account" }: { href?: string; label?: string }) {
+  return (
+    <Link
+      href={href}
+      className="-ml-1.5 mb-1 inline-flex min-h-11 items-center gap-0.5 pr-2 text-sm font-bold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] lg:hidden"
+    >
+      <ChevronLeft className="size-5" aria-hidden /> {label}
+    </Link>
   );
 }
 
