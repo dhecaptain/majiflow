@@ -48,6 +48,8 @@ interface CartValue {
   canAdd: (stationId: string) => boolean;
   add: (stationId: string, productId: string, optionId: string | null) => void;
   setQuantity: (productId: string, optionId: string | null, quantity: number) => void;
+  /** Put exactly these lines in the cart, replacing whatever was there. */
+  replace: (stationId: string, lines: CartLine[]) => void;
   clear: () => void;
 }
 
@@ -143,6 +145,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const replace = useCallback((stationId: string, next: CartLine[]) => {
+    const lines = next
+      .map((l) => ({ ...l, quantity: Math.max(0, Math.min(MAX_QTY, Math.round(l.quantity))) }))
+      .filter((l) => l.quantity > 0);
+    setCart(lines.length ? { stationId, lines } : null);
+  }, []);
+
   const clear = useCallback(() => setCart(null), []);
 
   const value: CartValue = {
@@ -157,6 +166,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     canAdd,
     add,
     setQuantity,
+    replace,
     clear,
   };
 

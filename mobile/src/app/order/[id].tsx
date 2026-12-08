@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatKES } from "@/lib/format";
+import { useReorder } from "@/lib/reorder";
 import { ACTIVE, fetchOrder, rememberOrder, STATUS_TEXT, type Order, type OrderStatus } from "@/lib/orders";
 import { colors, radius, space, type } from "@/lib/theme";
 
@@ -31,6 +32,7 @@ export default function OrderScreen() {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const reorder = useReorder();
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -198,6 +200,13 @@ export default function OrderScreen() {
           </Text>
         </View>
 
+        {!active && order.items.length > 0 && (
+          <Pressable onPress={() => reorder(order)} style={styles.primary} accessibilityRole="button">
+            <Ionicons name="refresh" size={18} color="#fff" />
+            <Text style={styles.primaryText}>Order again</Text>
+          </Pressable>
+        )}
+
         <Pressable onPress={() => router.replace("/")} style={styles.secondary} accessibilityRole="button">
           <Text style={[type.bodyStrong, { color: colors.brand }]}>Back to stations</Text>
         </Pressable>
@@ -237,6 +246,16 @@ const styles = StyleSheet.create({
   railDone: { backgroundColor: colors.brand },
   row: { flexDirection: "row", justifyContent: "space-between", gap: space.md, marginTop: space.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: space.md },
+  primary: {
+    height: 52,
+    borderRadius: radius.md,
+    backgroundColor: colors.brand,
+    flexDirection: "row",
+    gap: space.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryText: { color: "#fff", fontSize: 16, fontWeight: "800" },
   secondary: {
     height: 52,
     borderRadius: radius.md,

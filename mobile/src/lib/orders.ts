@@ -22,7 +22,15 @@ export interface Order {
   businessId: string;
   businessName: string;
   customerName: string;
-  items: { productId: string; name: string; quantity: number; unitPrice: number; optionLabel?: string; deposit?: number }[];
+  items: {
+    productId: string;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    optionId?: string;
+    optionLabel?: string;
+    deposit?: number;
+  }[];
   subtotal: number;
   deliveryFee: number;
   deposit?: number;
