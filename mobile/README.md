@@ -10,9 +10,11 @@ layout and components, designed for phones first.
 
 - **Map home:** every station on a map, a bottom sheet listing them, search by station or estate, category filters (the same four as the website), and "near me", which sorts by distance.
 - **Station page:** opening hours, delivery fee and areas, and the full menu by category.
-- **Ordering:** "Order from this station" opens that station on the website in an in-app browser. In-app checkout is the next step.
+- **Cart:** add items from one station, including products with choices (e.g. swap an empty can), with quantity steppers. The cart is kept on the phone, and prices always come from the live menu.
+- **Checkout:** delivery or pick-up, address with an optional "use my location" pin for the rider, name and phone, SMS updates, and pay on delivery. Totals use the server's exact pricing rules. Details can be saved on the phone for next time.
+- **Order tracking:** status timeline that refreshes every 10 seconds while the order is moving. The home screen shows a banner for an order that's still on its way.
 
-Data comes from `GET /api/stations` on the web backend.
+The app uses `GET /api/stations`, `POST /api/orders` and `GET /api/orders/:id` on the web backend, as a guest. Accounts and M-Pesa in the app come later.
 
 ## Run it
 

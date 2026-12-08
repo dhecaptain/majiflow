@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -28,6 +28,8 @@ import {
   type LatLng,
   type WaterCategoryId,
 } from "@/lib/format";
+import { useCart } from "@/lib/cart";
+import { ACTIVE, fetchOrder, rememberedOrders, rememberOrder, STATUS_TEXT, type RememberedOrder } from "@/lib/orders";
 import { useStations } from "@/lib/stations";
 import { colors, radius, space, type } from "@/lib/theme";
 
@@ -55,6 +57,31 @@ export default function HomeScreen() {
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
 
+  const cart = useCart();
+  const [liveOrder, setLiveOrder] = useState<RememberedOrder | null>(null);
+
+  // The latest order placed from this phone that is still moving.
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      (async () => {
+        const latest = (await rememberedOrders()).find((o) => ACTIVE.includes(o.status)) ?? null;
+        if (!alive) return;
+        setLiveOrder(latest);
+        if (!latest) return;
+        // Its saved status may be old: check once, and drop the banner if it's done.
+        const fresh = await fetchOrder(latest.id).catch(() => undefined);
+        if (!alive || fresh === undefined) return;
+        if (fresh === null) return setLiveOrder(null);
+        await rememberOrder(fresh);
+        if (alive) setLiveOrder(ACTIVE.includes(fresh.status) ? { ...latest, status: fresh.status } : null);
+      })();
+      return () => {
+        alive = false;
+      };
+    }, [])
+  );
+
   const sheetHeight = Math.round(height * 0.46);
 
   const visible = useMemo(() => {
@@ -69,8 +96,8 @@ export default function HomeScreen() {
   const selectedStation = visible.find((s) => s.id === selected) ?? null;
 
   const edgePadding = useMemo(
-    () => ({ top: insets.top + 90, right: 40, bottom: sheetHeight + 30, left: 40 }),
-    [insets.top, sheetHeight]
+    () => ({ top: insets.top + 90 + (liveOrder ? 70 : 0), right: 40, bottom: sheetHeight + 30, left: 40 }),
+    [insets.top, sheetHeight, liveOrder]
   );
 
   // Frame every station that matches whenever the list changes.
@@ -138,7 +165,7 @@ export default function HomeScreen() {
 
       {/* Search */}
       <View style={[styles.searchWrap, { top: insets.top + space.sm }]}>
-        <View style={styles.search}>
+        <View style={[styles.search, { flex: 1 }]}>
           <Ionicons name="search" size={18} color={colors.muted} />
           <TextInput
             value={query}
@@ -159,7 +186,39 @@ export default function HomeScreen() {
             </Pressable>
           )}
         </View>
+        {cart.count > 0 && (
+          <Pressable
+            onPress={() => router.push("/checkout")}
+            style={styles.cartButton}
+            accessibilityRole="button"
+            accessibilityLabel={`Cart, ${cart.count} items`}
+          >
+            <Ionicons name="bag-handle" size={22} color={colors.brand} />
+            <View style={styles.cartBadge}>
+              <Text style={styles.cartBadgeText}>{cart.count}</Text>
+            </View>
+          </Pressable>
+        )}
       </View>
+
+      {liveOrder && (
+        <Pressable
+          onPress={() => router.push({ pathname: "/order/[id]", params: { id: liveOrder.id } })}
+          style={[styles.liveOrder, { top: insets.top + space.sm + 58 }]}
+          accessibilityRole="button"
+        >
+          <View style={styles.liveDot} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[type.bodyStrong, { color: "#fff" }]} numberOfLines={1}>
+              {STATUS_TEXT[liveOrder.status].title}
+            </Text>
+            <Text style={[type.small, { color: "rgba(255,255,255,0.85)" }]} numberOfLines={1}>
+              {liveOrder.orderNumber} · {liveOrder.businessName}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#fff" />
+        </Pressable>
+      )}
 
       {/* Locate me */}
       <Pressable
@@ -343,7 +402,51 @@ function StationPreview({ station, me, onClose }: { station: Station; me: LatLng
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface3 },
-  searchWrap: { position: "absolute", left: space.lg, right: space.lg },
+  searchWrap: { position: "absolute", left: space.lg, right: space.lg, flexDirection: "row", gap: space.sm },
+  cartButton: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  cartBadge: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.brand,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cartBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  liveOrder: {
+    position: "absolute",
+    left: space.lg,
+    right: space.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.ink,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+  },
+  liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.aqua },
   search: {
     flexDirection: "row",
     alignItems: "center",
