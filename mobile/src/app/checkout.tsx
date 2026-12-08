@@ -18,8 +18,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Stepper } from "@/components/stepper";
+import { fetchAddresses, isPinned, saveAddress, type PinnedAddress } from "@/lib/addresses";
 import { useCart } from "@/lib/cart";
-import { deliversTo, formatDistance, formatKES, reachKm, stationDistanceKm } from "@/lib/format";
+import { deliversTo, distanceKm, formatDistance, formatKES, reachKm, stationDistanceKm } from "@/lib/format";
 import { useLocation } from "@/lib/location";
 import {
   newAttemptId,
@@ -42,9 +43,13 @@ const KENYAN_PHONE = /^(?:\+?254|0)?(?:7|1)\d{8}$/;
 const NAME = /^[\p{L}\p{M}'’.\- ]{2,80}$/u;
 const cleanPhone = (v: string) => v.replace(/[\s()\-.]/g, "");
 
-/** Address fields that can come from the customer's location instead of typing. */
-const FROM_LOCATION = ["estate", "street", "building"] as const;
+/** Address fields filled from the destination (current location or a saved address) until typed in. */
+const FROM_LOCATION = ["estate", "street", "building", "floor", "notes"] as const;
 type LocatedField = (typeof FROM_LOCATION)[number];
+
+/** Standing this close to a saved address means delivering there: its floor and directions apply. */
+const AT_SAVED_ADDRESS_KM = 0.15;
+const SAVE_LABELS = ["Home", "Work", "Other"] as const;
 
 /** Server field errors that mean the cart no longer matches the menu. */
 const STALE_FIELDS = ["items", "subtotal", "deliveryFee", "deposit", "total"];
@@ -70,6 +75,46 @@ export default function CheckoutScreen() {
   const scroll = useRef<ScrollViewInstance>(null);
 
   const { user } = useSession();
+
+  /** The account's addresses that have a map pin (signed in only). */
+  const [addresses, setAddresses] = useState<PinnedAddress[]>([]);
+  /** null: decide for me (a saved address I'm standing at, else here); "here": my location; else an address id. */
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  /** null: default (save when the account has no address yet). */
+  const [saveChoice, setSaveChoice] = useState<boolean | null>(null);
+  const [saveLabel, setSaveLabel] = useState<string>("Home");
+
+  useEffect(() => {
+    if (!user) return;
+    const ac = new AbortController();
+    fetchAddresses(ac.signal)
+      .then((r) => r.ok && setAddresses(r.addresses.filter(isPinned)))
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, [user]);
+
+  const visibleAddresses = user ? addresses : [];
+  const nearby = pin
+    ? visibleAddresses
+        .map((a) => ({ a, km: distanceKm({ latitude: a.lat, longitude: a.lng }, { latitude: pin.lat, longitude: pin.lng }) }))
+        .filter((x) => x.km <= AT_SAVED_ADDRESS_KM)
+        .sort((x, y) => x.km - y.km)[0]?.a
+    : undefined;
+  const chosen: PinnedAddress | null =
+    chosenId === null ? (nearby ?? null) : chosenId === "here" ? null : (visibleAddresses.find((a) => a.id === chosenId) ?? null);
+  /** Where the rider goes, and what the delivery-area check measures. */
+  const destination = chosen
+    ? { lat: chosen.lat, lng: chosen.lng, accuracy: chosen.accuracy, at: chosen.locationAt ?? new Date().toISOString() }
+    : pin;
+  const saveToAccount = Boolean(user) && !chosen && (saveChoice ?? visibleAddresses.length === 0);
+
+  const choose = (id: string) => {
+    setChosenId(id);
+    // The new destination fills the address fields again.
+    setTyped({});
+    setErrors((e) => ({ ...e, pin: "", estate: "" }));
+  };
+
   useEffect(() => {
     savedDetails().then((saved) =>
       // Saved details win; a signed-in customer's name and number fill the gaps.
@@ -91,14 +136,12 @@ export default function CheckoutScreen() {
   };
 
   /**
-   * Where the customer is now beats an address saved from an earlier order,
-   * until they type in the field themselves.
+   * The destination's address beats one saved on this phone from an earlier
+   * order, until the customer types in the field themselves.
    */
-  const fromPlace: Record<LocatedField, string | undefined> = {
-    estate: place?.estate || place?.area,
-    street: place?.street,
-    building: place?.building,
-  };
+  const fromPlace: Record<LocatedField, string | undefined> = chosen
+    ? { estate: chosen.estate, street: chosen.street, building: chosen.building, floor: chosen.floor, notes: chosen.notes }
+    : { estate: place?.estate || place?.area, street: place?.street, building: place?.building, floor: undefined, notes: undefined };
   const effective: SavedDetails = { ...details };
   for (const key of FROM_LOCATION) {
     if (!typed[key] && fromPlace[key]) effective[key] = fromPlace[key]!;
@@ -131,14 +174,14 @@ export default function CheckoutScreen() {
   };
 
   // A pinned point outside the station's delivery area: refuse here, as the server would.
-  const outOfReach = fulfilment === "delivery" && pin !== null && !deliversTo(station, pin);
+  const outOfReach = fulfilment === "delivery" && destination !== null && !deliversTo(station, destination);
 
   const validate = () => {
     const next: Record<string, string> = {};
     if (!NAME.test(details.name.trim())) next.name = "Enter your full name.";
     if (!KENYAN_PHONE.test(cleanPhone(details.phone))) next.phone = "Use a Kenyan number, e.g. 0712 345 678.";
     // The rider needs a point to find, and the server needs it to check the delivery area.
-    if (fulfilment === "delivery" && !pin) next.pin = "Turn on your location so the rider can find you.";
+    if (fulfilment === "delivery" && !destination) next.pin = "Turn on your location so the rider can find you.";
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -153,9 +196,9 @@ export default function CheckoutScreen() {
       scroll.current?.scrollTo({ y: 0, animated: true });
       return;
     }
-    if (outOfReach && pin) {
+    if (outOfReach && destination) {
       setFormError(
-        `${station.name} doesn't deliver to your location: it's ${formatDistance(stationDistanceKm(station, pin))} away and delivers within ${reachKm(station)} km. Choose a station near you, or pick up instead.`
+        `${station.name} doesn't deliver to ${chosen ? `your saved address (${chosen.label})` : "your location"}: it's ${formatDistance(stationDistanceKm(station, destination))} away and delivers within ${reachKm(station)} km. Choose a station near you, or pick up instead.`
       );
       scroll.current?.scrollTo({ y: 0, animated: true });
       return;
@@ -168,8 +211,8 @@ export default function CheckoutScreen() {
       totals,
       fulfilment,
       details: { ...effective, phone: cleanPhone(details.phone) },
-      city: place?.city,
-      pin: fulfilment === "delivery" ? pin : null,
+      city: chosen ? chosen.city : place?.city,
+      pin: fulfilment === "delivery" ? destination : null,
       smsUpdates,
     });
     setPlacing(false);
@@ -193,6 +236,23 @@ export default function CheckoutScreen() {
     }
 
     await rememberOrder(result.order);
+    if (fulfilment === "delivery" && saveToAccount && pin) {
+      // Best effort: the order is placed either way.
+      await saveAddress({
+        label: saveLabel,
+        estate: effective.estate.trim(),
+        street: effective.street.trim() || undefined,
+        building: effective.building.trim() || undefined,
+        floor: effective.floor.trim() || undefined,
+        city: place?.city,
+        notes: effective.notes.trim() || undefined,
+        phone: cleanPhone(details.phone),
+        lat: pin.lat,
+        lng: pin.lng,
+        accuracy: pin.accuracy,
+        locationAt: pin.at,
+      });
+    }
     if (remember) await saveDetails({ ...effective, phone: cleanPhone(details.phone) });
     cart.clear();
     attemptId.current = newAttemptId();
@@ -274,6 +334,40 @@ export default function CheckoutScreen() {
           {fulfilment === "delivery" ? (
             <View style={styles.card}>
               <Text style={type.heading}>Where to?</Text>
+              {visibleAddresses.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ marginHorizontal: -space.lg }}>
+                  {[{ id: "here", label: "Current location", icon: "navigate" as const }, ...visibleAddresses.map((a) => ({ id: a.id, label: a.label, icon: labelIcon(a.label) }))].map((c) => {
+                    const on = c.id === "here" ? !chosen : chosen?.id === c.id;
+                    return (
+                      <Pressable
+                        key={c.id}
+                        onPress={() => choose(c.id)}
+                        style={[styles.chip, on && styles.chipOn]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on }}
+                      >
+                        <Ionicons name={c.icon} size={14} color={on ? "#fff" : colors.brand} />
+                        <Text style={[styles.chipText, on && { color: "#fff" }]} numberOfLines={1}>
+                          {c.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+              {chosen ? (
+                <View style={[styles.pinButton, outOfReach && { backgroundColor: colors.dangerSoft }]}>
+                  <Ionicons name={outOfReach ? "alert-circle" : labelIcon(chosen.label)} size={20} color={outOfReach ? colors.danger : colors.success} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[type.bodyStrong, { color: outOfReach ? colors.danger : colors.success }]}>
+                      {outOfReach ? "Outside this station's delivery area" : `Delivering to ${chosen.label}`}
+                    </Text>
+                    <Text style={type.small} numberOfLines={1}>
+                      {[chosen.street, chosen.estate, chosen.city].filter(Boolean).join(", ")}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
               <Pressable
                 onPress={usePin}
                 style={[styles.pinButton, errors.pin ? { borderColor: colors.danger, borderWidth: 1 } : null, outOfReach && { backgroundColor: colors.dangerSoft }]}
@@ -308,6 +402,7 @@ export default function CheckoutScreen() {
                 </View>
                 {pin && !pinning && <Text style={[type.small, { color: colors.brand, fontWeight: "700" }]}>Update</Text>}
               </Pressable>
+              )}
               {errors.pin ? <Text style={[type.small, { color: colors.danger, marginTop: 4 }]}>{errors.pin}</Text> : null}
               <Field label="Estate / area" value={effective.estate} onChangeText={set("estate")} placeholder="e.g. Nyali, South B" error={errors.estate} />
               <Field label="Street / road" value={effective.street} onChangeText={set("street")} placeholder="e.g. Links Road" />
@@ -316,16 +411,42 @@ export default function CheckoutScreen() {
                   <Field label="Building" value={effective.building} onChangeText={set("building")} placeholder="e.g. Singa Court" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Field label="Floor / unit" value={details.floor} onChangeText={set("floor")} placeholder="e.g. 3rd, B12" />
+                  <Field label="Floor / unit" value={effective.floor} onChangeText={set("floor")} placeholder="e.g. 3rd, B12" />
                 </View>
               </View>
               <Field
                 label="Directions for the rider"
-                value={details.notes}
+                value={effective.notes}
                 onChangeText={set("notes")}
                 placeholder="Gate colour, landmark, call on arrival…"
                 multiline
               />
+              {user && !chosen && (
+                <>
+                  <ToggleRow
+                    label="Save to my account"
+                    detail="Pick this address next time, on any phone."
+                    value={saveToAccount}
+                    onChange={setSaveChoice}
+                  />
+                  {saveToAccount && (
+                    <View style={[styles.chips, { paddingHorizontal: 0 }]}>
+                      {SAVE_LABELS.map((l) => (
+                        <Pressable
+                          key={l}
+                          onPress={() => setSaveLabel(l)}
+                          style={[styles.chip, saveLabel === l && styles.chipOn]}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: saveLabel === l }}
+                        >
+                          <Ionicons name={labelIcon(l)} size={14} color={saveLabel === l ? "#fff" : colors.brand} />
+                          <Text style={[styles.chipText, saveLabel === l && { color: "#fff" }]}>{l}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </>
+              )}
             </View>
           ) : (
             <View style={styles.card}>
@@ -443,6 +564,11 @@ function Field({ label, error, style, ...props }: TextInputProps & { label: stri
   );
 }
 
+function labelIcon(label: string): "home" | "briefcase" | "bookmark" {
+  const l = label.trim().toLowerCase();
+  return l === "home" ? "home" : l === "work" || l === "office" ? "briefcase" : "bookmark";
+}
+
 function ToggleRow({ label, detail, value, onChange }: { label: string; detail: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <View style={styles.toggleRow}>
@@ -533,6 +659,21 @@ const styles = StyleSheet.create({
     color: colors.ink,
     backgroundColor: colors.surface,
   },
+  chips: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.lg, marginTop: space.md },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 34,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    maxWidth: 180,
+  },
+  chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { fontSize: 13, fontWeight: "700", color: colors.brand },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.lg },
   payRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.md },
   row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 },
