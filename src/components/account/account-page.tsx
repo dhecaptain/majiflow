@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/feedback";
 import { SkeletonCard } from "@/components/ui/skeleton-card";
 import { useCustomer } from "@/components/order/customer-provider";
-import { ACCOUNT_PAGE, AccountError, CustomerStatusPill, itemsSummary, OrderProgress, useAccountResource, useReorder } from "@/components/account/account-ui";
+import { ACCOUNT_PAGE, AccountError, CustomerStatusPill, itemsSummary, OrderProgress, SignOutButton, useAccountResource, useReorder } from "@/components/account/account-ui";
 import { accountApi } from "@/lib/account-client";
 import { formatKES, formatRelativeTime } from "@/lib/format";
 import type { Order } from "@/lib/types";
@@ -82,7 +82,7 @@ export function AccountPage() {
               </Link>
             )}
             <Link
-              href="/browse"
+              href="/app"
               className="inline-flex h-12 items-center justify-center rounded-lg bg-[var(--brand)] px-5 text-[15px] font-bold text-white transition-colors hover:bg-[var(--cta-hover)]"
             >
               Order water
@@ -148,7 +148,7 @@ export function AccountPage() {
                       title="No orders yet"
                       description="Once you place your first order it shows up here with live tracking."
                       action={
-                        <Link href="/browse" className={buttonVariants()}>Find your station</Link>
+                        <Link href="/app" className={buttonVariants()}>Find your station</Link>
                       }
                     />
                   </div>
@@ -230,6 +230,8 @@ export function AccountPage() {
           </div>
         </>
       )}
+      {/* Phones have no account sidebar, so sign-out lives at the end of the overview. */}
+      <SignOutButton className="mt-8 lg:hidden" />
     </div>
   );
 }

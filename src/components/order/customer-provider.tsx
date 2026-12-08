@@ -88,6 +88,12 @@ interface CustomerContextValue {
   refreshAccount: () => Promise<void>;
   login: (seed?: Partial<CustomerProfile>) => void;
   logout: () => void;
+  /**
+   * End the session on the server, then forget the account on this device
+   * (profile, saved addresses, guest checkout data). The cart stays.
+   * Resolves false when the server could not sign out.
+   */
+  signOut: () => Promise<boolean>;
   /** Drop everything cached on this device (after the server account is deleted). */
   forgetLocalAccount: () => void;
 }
@@ -337,6 +343,24 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     setAccountSynced(false);
   }, []);
 
+  const signOut = useCallback(async () => {
+    let ok = false;
+    try {
+      ok = (await fetch("/api/auth/logout", { method: "POST" })).ok;
+    } catch {
+      ok = false;
+    }
+    if (!ok) return false;
+    setProfile(EMPTY);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* noop */
+    }
+    logout();
+    return true;
+  }, [logout]);
+
   const forgetLocalAccount = useCallback(() => {
     setProfile(EMPTY);
     setLoggedIn(false);
@@ -367,6 +391,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         refreshAccount,
         login,
         logout,
+        signOut,
         forgetLocalAccount,
       }}
     >

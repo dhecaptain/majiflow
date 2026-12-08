@@ -202,7 +202,7 @@ export function OrderHistoryPage() {
           title={EMPTY_COPY[filter].title}
           description={EMPTY_COPY[filter].description}
           action={
-            <Link href="/browse" className={buttonVariants()}>Start an order</Link>
+            <Link href="/app" className={buttonVariants()}>Start an order</Link>
           }
         />
       ) : (
