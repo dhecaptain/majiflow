@@ -77,6 +77,11 @@ export const accountApi = {
     request<{ plan: ReorderPlan }>(`/orders/${encodeURIComponent(id)}/reorder`, json("POST")),
   cancelOrder: (id: string) =>
     request<{ order: Order }>(`/orders/${encodeURIComponent(id)}/cancel`, json("POST")),
+  claimGuestOrders: (orderIds: string[]) =>
+    request<{ claimed: string[]; alreadyYours: string[]; refused: string[] }>(
+      "/orders/claim",
+      json("POST", { orderIds })
+    ),
 
   profile: () => request<{ profile: CustomerAccountProfile; addresses: SavedAddress[] }>("/profile"),
   updateProfile: (input: { name: string; phone: string }) =>

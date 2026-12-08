@@ -477,6 +477,56 @@ export async function detachCustomerOrders(customerUserId: string): Promise<numb
   return count;
 }
 
+/** Guest orders older than this stay guest orders. */
+export const CLAIM_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+export const CLAIM_BATCH_LIMIT = 20;
+
+export interface ClaimResult {
+  claimed: string[];
+  /** Already this customer's: nothing to do, the device can forget them. */
+  alreadyYours: string[];
+  /** Missing, someone else's, another phone, or too old. */
+  refused: string[];
+}
+
+/**
+ * Move orders a guest placed on this device into the account they just
+ * signed in to or created. Two things must hold for each order:
+ *
+ * - the caller holds its id, a random value only the device that placed the
+ *   order (or the holder of its tracking link) knows, and
+ * - it was placed with this account's phone number.
+ *
+ * An order that already belongs to an account is never moved.
+ */
+export async function claimGuestOrders(
+  ids: readonly string[],
+  customer: { id: string; phone: string | null },
+  now = new Date()
+): Promise<ClaimResult> {
+  const result: ClaimResult = { claimed: [], alreadyYours: [], refused: [] };
+  const phone = normalizeKenyanPhone(customer.phone);
+  for (const id of new Set(ids.slice(0, CLAIM_BATCH_LIMIT))) {
+    if (!phone) {
+      result.refused.push(id);
+      continue;
+    }
+    const outcome = await store.update(id, (draft) => {
+      if (draft.customerUserId === customer.id) return "mine" as const;
+      if (draft.customerUserId) return false;
+      if (normalizeKenyanPhone(draft.customerPhone) !== phone) return false;
+      const placed = Date.parse(draft.placedAt);
+      if (!Number.isFinite(placed) || now.getTime() - placed > CLAIM_WINDOW_MS) return false;
+      draft.customerUserId = customer.id;
+      return "claimed" as const;
+    });
+    if (outcome === "claimed") result.claimed.push(id);
+    else if (outcome === "mine") result.alreadyYours.push(id);
+    else result.refused.push(id);
+  }
+  return result;
+}
+
 /** True when two orders are the same checkout of the same items. */
 function sameCheckout(a: Order, b: Order): boolean {
   return (
