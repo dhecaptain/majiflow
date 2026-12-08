@@ -18,6 +18,7 @@ import { PageTransition } from "@/components/layout/page-transition";
 import { useCart } from "@/components/order/cart-provider";
 import { useCustomer } from "@/components/order/customer-provider";
 import { cn } from "@/lib/utils";
+import { SignOutButton } from "@/components/account/account-ui";
 
 type NavItem = {
   href: string;
@@ -48,7 +49,7 @@ function isActive(pathname: string, href: string) {
 export function AccountShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/account";
   const { count } = useCart();
-  const { profile } = useCustomer();
+  const { profile, loggedIn } = useCustomer();
 
   const name = profile.name || "";
   const initial = name ? name.trim().slice(0, 1).toUpperCase() : "U";
@@ -100,6 +101,11 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
             {HELP.map((item) => (
               <SidebarLink key={item.href} href={item.href} label={item.label} icon={item.icon} />
             ))}
+            {loggedIn && (
+              <div className="mt-2 border-t border-[#eef3fa] pt-2">
+                <SignOutButton variant="row" />
+              </div>
+            )}
           </nav>
         </aside>
 

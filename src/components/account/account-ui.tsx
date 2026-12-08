@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { RefreshCcw } from "lucide-react";
+import { LogOut, RefreshCcw } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/feedback";
 import { useCart } from "@/components/order/cart-provider";
@@ -14,6 +14,7 @@ import type { Order, OrderStatus } from "@/lib/types";
 import { ORDER_STATUS_META } from "@/components/ui/order-status-badge";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_CHANGED_EVENT } from "@/lib/guest-data";
+import { useCustomer } from "@/components/order/customer-provider";
 
 export type Resource<T> =
   | { status: "loading" }
@@ -242,4 +243,45 @@ export function useReorder() {
   );
 
   return { reorder, pendingId };
+}
+
+/**
+ * Sign out of the customer account on this device, then back to the map.
+ * `variant="row"` matches the sidebar links; the default is a full-width button.
+ */
+export function SignOutButton({ variant = "button", className }: { variant?: "button" | "row"; className?: string }) {
+  const { signOut } = useCustomer();
+  const { toast } = useToast();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    setBusy(true);
+    const ok = await signOut();
+    setBusy(false);
+    if (!ok) {
+      toast({ kind: "error", title: "Couldn't sign out", message: "Check your connection and try again." });
+      return;
+    }
+    toast({ kind: "info", title: "Signed out", message: "Your details were removed from this device." });
+    router.push("/app");
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void run()}
+      disabled={busy}
+      className={cn(
+        "flex items-center gap-3 text-sm font-semibold transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--brand)]",
+        variant === "row"
+          ? "min-h-11 w-full rounded-md px-3 py-2.5 text-foreground hover:bg-surface-2"
+          : "h-12 w-full justify-center rounded-xl border border-border bg-white text-danger hover:bg-[var(--danger-soft)]",
+        className
+      )}
+    >
+      <LogOut className={cn("size-[18px]", variant === "row" ? "text-muted-foreground" : "")} aria-hidden />
+      {busy ? "Signing out…" : "Sign out"}
+    </button>
+  );
 }
