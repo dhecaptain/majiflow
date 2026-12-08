@@ -53,3 +53,21 @@ export function startingPrice(station: Station, category?: WaterCategoryId | nul
     .map((p) => p.price);
   return prices.length ? Math.min(...prices) : null;
 }
+
+/** How far a station delivers when it hasn't published a radius (same as the website). */
+export const DEFAULT_DELIVERY_RADIUS_KM = 8;
+/** GPS drift allowed at the edge of a delivery area (same as the server). */
+const DELIVERY_AREA_SLACK_KM = 0.5;
+
+export function reachKm(station: Pick<Station, "deliveryRadiusKm">) {
+  return station.deliveryRadiusKm ?? DEFAULT_DELIVERY_RADIUS_KM;
+}
+
+export function stationDistanceKm(station: Pick<Station, "lat" | "lng">, at: { lat: number; lng: number }) {
+  return distanceKm({ latitude: at.lat, longitude: at.lng }, { latitude: station.lat, longitude: station.lng });
+}
+
+/** Whether a station's delivery area reaches this point. The server applies the same rule. */
+export function deliversTo(station: Pick<Station, "lat" | "lng" | "deliveryRadiusKm">, at: { lat: number; lng: number }) {
+  return stationDistanceKm(station, at) <= reachKm(station) + DELIVERY_AREA_SLACK_KM;
+}

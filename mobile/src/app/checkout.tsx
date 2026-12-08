@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as Location from "expo-location";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -20,7 +19,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Stepper } from "@/components/stepper";
 import { useCart } from "@/lib/cart";
-import { formatKES } from "@/lib/format";
+import { deliversTo, formatDistance, formatKES, reachKm, stationDistanceKm } from "@/lib/format";
+import { useLocation } from "@/lib/location";
 import {
   newAttemptId,
   placeOrder,
@@ -41,7 +41,9 @@ const KENYAN_PHONE = /^(?:\+?254|0)?(?:7|1)\d{8}$/;
 const NAME = /^[\p{L}\p{M}'’.\- ]{2,80}$/u;
 const cleanPhone = (v: string) => v.replace(/[\s()\-.]/g, "");
 
-type Pin = { lat: number; lng: number; accuracy?: number; at: string };
+/** Address fields that can come from the customer's location instead of typing. */
+const FROM_LOCATION = ["estate", "street", "building"] as const;
+type LocatedField = (typeof FROM_LOCATION)[number];
 
 /** Server field errors that mean the cart no longer matches the menu. */
 const STALE_FIELDS = ["items", "subtotal", "deliveryFee", "deposit", "total"];
@@ -54,8 +56,10 @@ export default function CheckoutScreen() {
 
   const [details, setDetails] = useState<SavedDetails>(EMPTY);
   const [fulfilment, setFulfilment] = useState<Fulfilment>("delivery");
-  const [pin, setPin] = useState<Pin | null>(null);
-  const [pinning, setPinning] = useState(false);
+  const { fix: pin, place, status: locStatus, locate, openSettings } = useLocation();
+  const pinning = locStatus === "checking" || locStatus === "locating";
+  /** Fields typed in this checkout; the rest follow the customer's location. */
+  const [typed, setTyped] = useState<Partial<Record<LocatedField, true>>>({});
   const [smsUpdates, setSmsUpdates] = useState(true);
   const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -70,8 +74,23 @@ export default function CheckoutScreen() {
 
   const set = (key: keyof SavedDetails) => (value: string) => {
     setDetails((d) => ({ ...d, [key]: value }));
+    if ((FROM_LOCATION as readonly string[]).includes(key)) setTyped((t) => ({ ...t, [key]: true }));
     setErrors((e) => (e[key] ? { ...e, [key]: "" } : e));
   };
+
+  /**
+   * Where the customer is now beats an address saved from an earlier order,
+   * until they type in the field themselves.
+   */
+  const fromPlace: Record<LocatedField, string | undefined> = {
+    estate: place?.estate || place?.area,
+    street: place?.street,
+    building: place?.building,
+  };
+  const effective: SavedDetails = { ...details };
+  for (const key of FROM_LOCATION) {
+    if (!typed[key] && fromPlace[key]) effective[key] = fromPlace[key]!;
+  }
 
   if (!station || cart.lines.length === 0) {
     return (
@@ -93,34 +112,21 @@ export default function CheckoutScreen() {
   const open = station.availability.state === "open";
 
   const usePin = async () => {
-    setPinning(true);
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
-        setErrors((e) => ({ ...e, estate: "Location is off. Type your estate instead." }));
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      setPin({
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        accuracy: pos.coords.accuracy ?? undefined,
-        at: new Date(pos.timestamp).toISOString(),
-      });
-      setErrors((e) => ({ ...e, estate: "" }));
-    } catch {
-      setErrors((e) => ({ ...e, estate: "Couldn't get your location. Type your estate instead." }));
-    } finally {
-      setPinning(false);
-    }
+    setErrors((e) => ({ ...e, pin: "" }));
+    if (locStatus === "blocked") return openSettings();
+    const next = await locate();
+    if (!next) setErrors((e) => ({ ...e, pin: "We couldn't get your location. Check that location is on and try again." }));
   };
+
+  // A pinned point outside the station's delivery area: refuse here, as the server would.
+  const outOfReach = fulfilment === "delivery" && pin !== null && !deliversTo(station, pin);
 
   const validate = () => {
     const next: Record<string, string> = {};
     if (!NAME.test(details.name.trim())) next.name = "Enter your full name.";
     if (!KENYAN_PHONE.test(cleanPhone(details.phone))) next.phone = "Use a Kenyan number, e.g. 0712 345 678.";
-    if (fulfilment === "delivery" && !details.estate.trim() && !pin)
-      next.estate = "Tell us your estate or area, or use your location.";
+    // The rider needs a point to find, and the server needs it to check the delivery area.
+    if (fulfilment === "delivery" && !pin) next.pin = "Turn on your location so the rider can find you.";
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -135,6 +141,13 @@ export default function CheckoutScreen() {
       scroll.current?.scrollTo({ y: 0, animated: true });
       return;
     }
+    if (outOfReach && pin) {
+      setFormError(
+        `${station.name} doesn't deliver to your location: it's ${formatDistance(stationDistanceKm(station, pin))} away and delivers within ${reachKm(station)} km. Choose a station near you, or pick up instead.`
+      );
+      scroll.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
     setPlacing(true);
     const result = await placeOrder({
       attemptId: attemptId.current,
@@ -142,7 +155,8 @@ export default function CheckoutScreen() {
       lines: cart.lines,
       totals,
       fulfilment,
-      details: { ...details, phone: cleanPhone(details.phone) },
+      details: { ...effective, phone: cleanPhone(details.phone) },
+      city: place?.city,
       pin: fulfilment === "delivery" ? pin : null,
       smsUpdates,
     });
@@ -160,14 +174,14 @@ export default function CheckoutScreen() {
         reloadStations();
         setFormError(`${f[stale]} We've refreshed the menu; check your cart and try again.`);
       } else {
-        setFormError(f.businessId ?? f.payment ?? result.error);
+        setFormError(f.deliveryArea ?? f.businessId ?? f.payment ?? result.error);
       }
       scroll.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
     await rememberOrder(result.order);
-    if (remember) await saveDetails({ ...details, phone: cleanPhone(details.phone) });
+    if (remember) await saveDetails({ ...effective, phone: cleanPhone(details.phone) });
     cart.clear();
     attemptId.current = newAttemptId();
     router.replace({ pathname: "/order/[id]", params: { id: result.order.id } });
@@ -248,22 +262,46 @@ export default function CheckoutScreen() {
           {fulfilment === "delivery" ? (
             <View style={styles.card}>
               <Text style={type.heading}>Where to?</Text>
-              <Pressable onPress={usePin} style={styles.pinButton} accessibilityRole="button">
+              <Pressable
+                onPress={usePin}
+                style={[styles.pinButton, errors.pin ? { borderColor: colors.danger, borderWidth: 1 } : null, outOfReach && { backgroundColor: colors.dangerSoft }]}
+                accessibilityRole="button"
+              >
                 {pinning ? (
                   <ActivityIndicator color={colors.brand} />
                 ) : (
-                  <Ionicons name={pin ? "checkmark-circle" : "locate"} size={20} color={pin ? colors.success : colors.brand} />
+                  <Ionicons
+                    name={pin ? (outOfReach ? "alert-circle" : "location") : "locate"}
+                    size={20}
+                    color={pin ? (outOfReach ? colors.danger : colors.success) : colors.brand}
+                  />
                 )}
-                <Text style={[type.bodyStrong, { color: pin ? colors.success : colors.brand, flex: 1 }]}>
-                  {pin ? "Your location is pinned for the rider" : "Use my current location"}
-                </Text>
-                {pin && <Text style={[type.small, { color: colors.brand }]}>Update</Text>}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[type.bodyStrong, { color: pin ? (outOfReach ? colors.danger : colors.success) : colors.brand }]}>
+                    {pinning
+                      ? "Finding you…"
+                      : pin
+                        ? outOfReach
+                          ? "Outside this station's delivery area"
+                          : "Delivering to your current location"
+                        : locStatus === "blocked"
+                          ? "Allow location in Settings"
+                          : "Use my current location"}
+                  </Text>
+                  {pin && place && (
+                    <Text style={type.small} numberOfLines={1}>
+                      {[place.street, place.estate || place.area, place.city].filter(Boolean).join(", ")}
+                    </Text>
+                  )}
+                </View>
+                {pin && !pinning && <Text style={[type.small, { color: colors.brand, fontWeight: "700" }]}>Update</Text>}
               </Pressable>
-              <Field label={pin ? "Estate / area" : "Estate / area *"} value={details.estate} onChangeText={set("estate")} placeholder="e.g. Nyali, South B" error={errors.estate} />
-              <Field label="Street / road" value={details.street} onChangeText={set("street")} placeholder="e.g. Links Road" />
+              {errors.pin ? <Text style={[type.small, { color: colors.danger, marginTop: 4 }]}>{errors.pin}</Text> : null}
+              <Field label="Estate / area" value={effective.estate} onChangeText={set("estate")} placeholder="e.g. Nyali, South B" error={errors.estate} />
+              <Field label="Street / road" value={effective.street} onChangeText={set("street")} placeholder="e.g. Links Road" />
               <View style={{ flexDirection: "row", gap: space.md }}>
                 <View style={{ flex: 1 }}>
-                  <Field label="Building" value={details.building} onChangeText={set("building")} placeholder="e.g. Singa Court" />
+                  <Field label="Building" value={effective.building} onChangeText={set("building")} placeholder="e.g. Singa Court" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Field label="Floor / unit" value={details.floor} onChangeText={set("floor")} placeholder="e.g. 3rd, B12" />
@@ -341,7 +379,7 @@ export default function CheckoutScreen() {
             styles.button,
             styles.placeButton,
             (pressed || placing) && { backgroundColor: colors.brandDeep },
-            !open && { backgroundColor: colors.pinClosed },
+            (!open || outOfReach) && { backgroundColor: colors.pinClosed },
           ]}
           accessibilityRole="button"
           accessibilityState={{ busy: placing, disabled: placing }}
@@ -350,7 +388,7 @@ export default function CheckoutScreen() {
             <ActivityIndicator color="#fff" />
           ) : (
             <>
-              <Text style={[styles.buttonText, { flex: 1 }]}>{open ? "Place order" : "Station closed"}</Text>
+              <Text style={[styles.buttonText, { flex: 1 }]}>{!open ? "Station closed" : outOfReach ? "Outside delivery area" : "Place order"}</Text>
               <Text style={styles.buttonText}>{formatKES(totals.total)}</Text>
             </>
           )}

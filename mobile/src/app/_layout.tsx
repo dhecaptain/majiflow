@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { CartProvider } from "@/lib/cart";
+import { LocationProvider } from "@/lib/location";
 import { StationsProvider } from "@/lib/stations";
 import { colors } from "@/lib/theme";
 
@@ -18,6 +19,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider value={theme}>
           <StationsProvider>
+            <LocationProvider>
             <CartProvider>
               <StatusBar style="dark" />
               <Stack screenOptions={{ headerShown: false }}>
@@ -27,6 +29,7 @@ export default function RootLayout() {
                 <Stack.Screen name="order/[id]" options={{ gestureEnabled: true }} />
               </Stack>
             </CartProvider>
+            </LocationProvider>
           </StationsProvider>
         </ThemeProvider>
       </SafeAreaProvider>
