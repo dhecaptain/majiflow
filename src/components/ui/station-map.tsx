@@ -58,6 +58,36 @@ interface StationMapProps {
   className?: string;
   /** Full-bleed usage (e.g. the full-screen browse map): no card frame. */
   frameless?: boolean;
+  /**
+   * Pixels of the map covered by floating UI (a bottom sheet, a top bar).
+   * Fitting and panning keep pins inside the part that stays visible.
+   */
+  viewportInset?: MapInset;
+  /**
+   * "full": zoom buttons, scale, Map/Satellite switch and the legend.
+   * "minimal": just the map, for screens whose own UI floats over the edges.
+   * Read when the map is created.
+   */
+  chrome?: "full" | "minimal";
+}
+
+export interface MapInset {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
+const FIT_MARGIN = 28;
+const SELECTED_ZOOM = 13;
+
+/** Pan so a point sits in the middle of the visible part of the map, not under the inset. */
+function panIntoView(L: LeafletNS, map: Leaflet.Map, latlng: [number, number], inset: MapInset, zoom?: number) {
+  const z = zoom ?? map.getZoom();
+  const shift = L.point(((inset.left ?? 0) - (inset.right ?? 0)) / 2, ((inset.top ?? 0) - (inset.bottom ?? 0)) / 2);
+  const target = map.unproject(map.project(latlng, z).subtract(shift), z);
+  if (zoom === undefined) map.panTo(target, { animate: true });
+  else map.setView(target, z, { animate: true });
 }
 
 function escapeHtml(value: string) {
@@ -123,7 +153,17 @@ export function StationMap({
   zoom = 12,
   className = "",
   frameless = false,
+  viewportInset,
+  chrome = "full",
 }: StationMapProps) {
+  // Read through a ref so a changing inset object never re-runs the fit.
+  const insetRef = useRef<MapInset>(viewportInset ?? {});
+  useEffect(() => {
+    insetRef.current = viewportInset ?? {};
+  });
+  const insetKey = viewportInset
+    ? [viewportInset.top, viewportInset.right, viewportInset.bottom, viewportInset.left].join(",")
+    : "";
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const LRef = useRef<LeafletNS | null>(null);
@@ -153,9 +193,11 @@ export function StationMap({
       if (disposed || !containerRef.current) return;
       LRef.current = L;
       const start = center ?? (userLocation ? [userLocation.lat, userLocation.lng] : undefined);
+      const full = chrome === "full";
       const map = createBaseMap(L, containerRef.current, start ?? undefined, zoom, {
-        layerSwitch: true,
-        scale: true,
+        layerSwitch: full,
+        scale: full,
+        zoomControl: full,
         onTilesReady: () => setReady(true),
       });
       mapRef.current = map;
@@ -256,10 +298,21 @@ export function StationMap({
             interactive: false,
           }).addTo(map);
         }
-        map.panTo([sel.lat, sel.lng], { animate: true });
+        // Close enough to see the streets around the station.
+        panIntoView(L, map, [sel.lat, sel.lng], insetRef.current, Math.max(map.getZoom(), SELECTED_ZOOM));
       }
     }
   }, [stations, selectedId, mapReady]);
+
+  // The floating UI changed size (a sheet grew or shrank): keep the selected station in view.
+  useEffect(() => {
+    const L = LRef.current;
+    const map = mapRef.current;
+    if (!L || !map || !selectedId) return;
+    const sel = stations.find((s) => s.id === selectedId);
+    if (sel && finitePoint(sel)) panIntoView(L, map, [sel.lat, sel.lng], insetRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a size change re-pans
+  }, [insetKey]);
 
   // Sync the user's location dot.
   useEffect(() => {
@@ -301,13 +354,19 @@ export function StationMap({
     const pts = stations.filter(finitePoint).map((s) => [s.lat, s.lng] as [number, number]);
     if (pts.length === 0) return;
     if (userLocation && finitePoint(userLocation)) pts.push([userLocation.lat, userLocation.lng]);
+    const inset = insetRef.current;
     if (pts.length === 1) {
-      map.setView(pts[0], 15, { animate: true });
+      panIntoView(L, map, pts[0], inset, 15);
       return;
     }
-    map.fitBounds(L.latLngBounds(pts).pad(0.2), { animate: true });
+    map.fitBounds(L.latLngBounds(pts), {
+      animate: true,
+      paddingTopLeft: [(inset.left ?? 0) + FIT_MARGIN, (inset.top ?? 0) + FIT_MARGIN],
+      paddingBottomRight: [(inset.right ?? 0) + FIT_MARGIN, (inset.bottom ?? 0) + FIT_MARGIN],
+      maxZoom: 15,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stations.map((s) => s.id).join(","), userLocation?.lat, userLocation?.lng, mapReady]);
+  }, [stations.map((s) => s.id).join(","), userLocation?.lat, userLocation?.lng, mapReady, insetKey]);
 
   return (
     <div
@@ -319,7 +378,7 @@ export function StationMap({
         role="application"
         aria-label="Map of refill stations"
       />
-      {mapReady && stations.length > 0 && (
+      {mapReady && chrome === "full" && stations.length > 0 && (
         <div
           className="pointer-events-none absolute bottom-9 left-2.5 z-[500] flex items-center gap-3 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-foreground shadow-soft backdrop-blur"
           aria-hidden

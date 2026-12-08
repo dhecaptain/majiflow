@@ -11,7 +11,7 @@ import { LocationModal } from "@/components/order/location-modal";
  * The header, the hero and the order bar all need the same pair of panels, so
  * they are mounted once here and opened by name. A customer who signs up from
  * the header lands straight in the location step instead of losing their place,
- * and confirming a location from the order flow lands on browse.
+ * and confirming a location from the order flow lands on the map home (/app).
  */
 
 type AuthIntent = "order" | "account";
@@ -21,7 +21,7 @@ interface OrderEntryValue {
   openAuth: (intent?: AuthIntent) => void;
   /** Open the delivery/pickup and location sheet as a plain editor. */
   openLocation: () => void;
-  /** The Order button: always the location map first, browse right after confirming. */
+  /** The Order button: always the location map first, the map home right after confirming. */
   startOrder: () => void;
   authOpen: boolean;
   locationOpen: boolean;
@@ -40,7 +40,7 @@ export function OrderEntryProvider({ children }: { children: ReactNode }) {
   const [authCycle, setAuthCycle] = useState(0);
   const afterConfirmRef = useRef<(() => void) | null>(null);
 
-  const goToBrowse = useCallback(() => router.push("/browse"), [router]);
+  const goToAppHome = useCallback(() => router.push("/app"), [router]);
 
   const openAuth = useCallback((next: AuthIntent = "order") => {
     setIntent(next);
@@ -52,9 +52,9 @@ export function OrderEntryProvider({ children }: { children: ReactNode }) {
     setLocationOpen(true);
   }, []);
   const startOrder = useCallback(() => {
-    afterConfirmRef.current = goToBrowse;
+    afterConfirmRef.current = goToAppHome;
     setLocationOpen(true);
-  }, [goToBrowse]);
+  }, [goToAppHome]);
   const closeAuth = useCallback(() => setAuthOpen(false), []);
   const closeLocation = useCallback(() => {
     afterConfirmRef.current = null;
