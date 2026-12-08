@@ -35,7 +35,8 @@
         {
           "locationWhenInUsePermission": "MajiFlow uses your location to show water stations that deliver to you."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
